@@ -5,6 +5,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--pri);outline-offset:2px}
 h1,h2,h3,p,ul{margin:0}
+[hidden]{display:none!important}
+.auth label.f{flex:none}
 .shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100vh}
 .shell.fechado{grid-template-columns:minmax(0,1fr)}.shell.fechado aside{display:none}
 aside{background:var(--dark);color:#fff;position:sticky;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;z-index:20}
