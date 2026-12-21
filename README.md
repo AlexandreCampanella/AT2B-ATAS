@@ -29,6 +29,9 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 - **Próxima reunião:** a pauta é uma ata em rascunho ainda sem discussão. Se não houver uma, o painel sugere os itens a
   partir da última ata (pauta prevista, pontos a confirmar e ações em aberto, por tema) e só grava quando alguém edita.
   Cada item tem `definir` (um ponto por linha), que aparece no editor da ata e não sai no PDF.
+- **Ata dentro do painel:** `ata.html` abre num quadro (`#/p/<projeto>/ata/<id>`), com o menu e o Voltar à vista. Ao sair,
+  o painel espera a ata terminar de salvar. Por isso `X-Frame-Options` é `SAMEORIGIN`.
+- **Excluir ata:** só administradores da empresa, digitando `EXCLUIR` e o número da ata. Não há lixeira.
 - **Temas:** o campo *Tema* do item de pauta agrupa os assuntos na sugestão da próxima pauta.
 - **Acompanhamento** (`ata_acompanhamento`): situação (A fazer, Em andamento, Concluída, Cancelada) e anotação
   de cada ação P-xx, guardadas fora da ata para não alterar o documento emitido.
