@@ -4,7 +4,7 @@ Sistema de atas de reunião na nuvem, multiempresa e multiprojeto. Cada projeto 
 lateral (Temas, Ações, Decisões, Próxima reunião, Atas) montado a partir das atas salvas no banco, e o
 editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 
-- **Hospedagem:** Netlify (site estático, sem build).
+- **Hospedagem:** site estático, sem build. Serve no Cloudflare Pages (cabeçalhos em `_headers`) ou no Vercel (`vercel.json`).
 - **Banco, login e arquivos:** Supabase (Postgres com RLS, Auth por e-mail, Storage para timbrados).
 
 ## Estrutura
@@ -46,6 +46,7 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
    Cadastrar o primeiro administrador: `insert into public.ata_admins(email) values ('...');`
    e criar o usuário dele em *Authentication → Users*.
 2. Preencher `js/config.js` com a URL e a chave publicável do projeto.
-3. No Supabase, em **Authentication → URL Configuration**, adicionar o endereço do site Netlify
-   (ex.: `https://at2batas.netlify.app/**`) em *Redirect URLs*.
-4. No Netlify: *Add new site → Import from Git →* este repositório. Não há comando de build.
+3. No Supabase, em **Authentication → URL Configuration**, adicionar o endereço do site publicado
+   em *Site URL* e o mesmo endereço com `/**` no final em *Redirect URLs*.
+4. Na hospedagem, importar este repositório do GitHub (branch `main`), sem comando de build e com a raiz (`/`)
+   como pasta de saída. No Vercel essas opções já vêm do `vercel.json`.
