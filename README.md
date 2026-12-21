@@ -17,6 +17,8 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 | `js/config.js` | URL do projeto Supabase e chave publicável |
 | `supabase/migrations/001_at2batas.sql` | Tabelas `ata_*`, regras de acesso (RLS), bucket `ata-timbrados` |
 | `supabase/migrations/002_admin_convites_acompanhamento.sql` | Administradores do sistema, cadastro só por convite, acompanhamento das ações |
+| `supabase/migrations/003_projetos_leitura_ao_criar.sql` | Corrige a regra de leitura que impedia criar projetos |
+| `supabase/migrations/004_visao_do_cliente.sql` | Papel *cliente*: só atas emitidas ou aprovadas do projeto dele, sem anotações internas |
 | `assets/timbrado-pentagono.jpg` | Timbrado da Pentágono, para enviar na tela da empresa |
 
 ## Modelo de acesso
@@ -33,6 +35,12 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
   **editor** (cria/edita projetos e atas) ou **leitor** (consulta e imprime).
 - **Projeto** (`ata_projetos`): código base da numeração (`CÓDIGO-AT-001`) e contrato.
   Pode ter **convidados externos** (`ata_projeto_membros`, editor ou leitor) que só veem aquele projeto.
+- **Cliente** (papel `cliente` em `ata_projeto_membros`): abre o painel do cliente, com visão geral, reuniões, temas,
+  decisões, ações, documentos e participantes de todas as atas emitidas ou aprovadas. Não vê rascunhos, anotações de
+  acompanhamento nem e-mails da equipe (regras no banco; a situação das ações vem da função `ata_situacoes`).
+  A equipe confere o mesmo painel em **Ver como cliente** (`#/c/<projeto>`).
+- **Numeração:** D-xx e P-xx seguem a sequência do projeto. Cada ata guarda o primeiro número em `meta.iniD` e `meta.iniP`.
+- **Temas por registro:** registros, decisões e ações podem ter `temas` próprios ("A; B") quando um item da pauta cobre vários.
 - **Ata** (`ata_atas`): o conteúdo é o mesmo JSON do painel original (campo `conteudo`), com situação
   rascunho / emitida / aprovada. Salvamento automático com detecção de edição simultânea e cópia local
   se a internet cair.

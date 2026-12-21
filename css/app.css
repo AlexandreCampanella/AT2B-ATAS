@@ -128,3 +128,20 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu
 .tabs2 a.on{color:var(--dark);border-color:var(--pri);font-weight:600}
 @media(max-width:640px){.cols{grid-auto-flow:row;grid-auto-columns:auto}.cols>div+div{border-left:0;border-top:1px solid var(--line)}}
 @media print{.cols{grid-auto-flow:row;grid-auto-columns:auto;overflow:visible}.cols>div+div{border-left:0;border-top:1px solid var(--line)}.ac select,.ac input{border:0;padding:0;min-height:0;appearance:none}}
+
+/* ===== visão do cliente ===== */
+.geral{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:0 clamp(24px,4vw,64px)}
+.linha{list-style:none;margin:0;padding:0 0 0 20px;border-left:2px solid var(--pri)}
+.linha li{position:relative;padding-bottom:20px}.linha li:last-child{padding-bottom:0}
+.linha li::before{content:"";position:absolute;left:-27px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--pri)}
+.linha a{font-weight:700;font-size:17px}
+main a:not(.btn):not(.pcard){color:var(--dark);text-underline-offset:3px}
+.curta{list-style:none;padding:0}.curta li{padding:8px 0;border-top:1px solid var(--line)}
+.pre{white-space:pre-line}
+.itr h4{margin:14px 0 0;font-size:16px;color:var(--deep)}
+.rola{overflow-x:auto}
+.previa{margin-bottom:18px}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.sit{font-weight:600;font-size:15px}.sit.s1{color:var(--dark)}.sit.s2{color:var(--ok)}.sit.s3{color:var(--mut)}
+@media(max-width:900px){.geral{grid-template-columns:minmax(0,1fr)}}
+@media print{.previa{display:none}}

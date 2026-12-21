@@ -239,7 +239,7 @@ window.AT2B_EDITOR=function(ctx){
 'use strict';
 const KEY='at2batas.bkp.'+ctx.ata.id;
 const ORG=ctx.org.nome||'';
-const RO=ctx.papel==='leitor';
+const RO=ctx.papel!=='admin'&&ctx.papel!=='editor';
 const TIPOS=['Kick-off','Coordenação','Técnica','Compatibilização','Obra','Órgãos de preservação','Marco de controle'];
 const ETAPAS=['E0 Gestão','E1 Anteprojeto','E2 Documentos','E3 Contratação','E4 Obra'];
 const TABS=[
@@ -323,9 +323,9 @@ function toast(t){const e=document.getElementById('toast');e.textContent=t;e.cla
 
 /* ---------- derived ---------- */
 function numbering(){
-  const map={};let d=0,p=0;
+  const map={},ini=AT2B.inicioNumeracao(S);let d=ini.d-1,p=ini.p-1;
   for(const it of S.itens)for(const e of it.encs){map[e.id]=e.tipo==='D'?'D-'+pad2(++d):'P-'+pad2(++p)}
-  return {map,d,p};
+  return {map,d:d-ini.d+1,p:p-ini.p+1};
 }
 function orgs(){
   const set=[];for(const p of S.participantes){const o=(p.org||'').trim();if(o&&!set.some(x=>x.toLowerCase()===o.toLowerCase()))set.push(o)}
@@ -416,6 +416,8 @@ function rIdent(m){
       field('Nº da ata',inp(M,'numero',{ph:'PTG-CAT-EAP1-AT-00X'}),'c4'),
       field('Título da reunião',inp(M,'titulo',{ph:'Ex.: Reunião de coordenação'}),'c8'),
       h('div',{class:'f c12'},h('label',{class:'f'},'Tipo de reunião'),h('div',{class:'row-inline'},checkGroup(TIPOS,M.tipos),h('span',{style:'font-size:14px'},'Outra:'),h('div',{style:'flex:1;min-width:160px'},inp(M,'tipoOutra',{ph:'(opcional)',sm:true})))),
+      h('div',{class:'f c3'},h('label',{class:'f'},'Primeira decisão nº'),inp(M,'iniD',{ph:'1'})),
+      h('div',{class:'f c3'},h('label',{class:'f'},'Primeira ação nº'),inp(M,'iniP',{ph:'1'})),
       h('div',{class:'f c12'},h('label',{class:'f'},'Etapa do contrato'),checkGroup(ETAPAS,M.etapas)),
       field('Data',inp(M,'data',{type:'date'}),'c4'),
       field('Início',inp(M,'inicio',{type:'time',onchange:updateHeader}),'c4'),
@@ -484,6 +486,7 @@ function itemCard(it,i,map){
       else if(ev.key==='Backspace'&&!r.t&&it.registros.length>1){ev.preventDefault();it.registros.splice(k,1);pendingFocus=(it.registros[k-1]||it.registros[0]).id;rerender()}
     });
     disc.append(h('div',{class:'reg'},h('span',{class:'dash'},'–'),ta,h('button',{class:'icon',title:'Remover linha',onclick:()=>{it.registros.splice(k,1);rerender()}},'✕')));
+    const tp=temasProprios(r);if(tp)disc.append(tp);
   });
   disc.append(h('button',{class:'btn sm dashed',onclick:()=>{const n={id:uid(),t:''};it.registros.push(n);pendingFocus=n.id;rerender()}},'+ Registro de discussão'));
 
@@ -497,6 +500,10 @@ function itemCard(it,i,map){
 
   const temaRow=h('div',{class:'tema-row'},h('span',{},'Tema'),inp(it,'tema',{sm:true,list:'dlTemas',ph:'Agrupa este assunto no painel do projeto (ex.: Pavilhão 03)'}));
   return h('article',{class:'item'+(it.adicional?' extra':''),id:'it-'+it.id},head,temaRow,h('div',{class:'ibody'},disc,dec));
+}
+/* Só aparece em quem já tem temas próprios (atas importadas em que um item da pauta cobre vários temas). */
+function temasProprios(x){
+  return x.temas?h('div',{class:'tema-row',style:'padding-left:0'},h('span',{},'Temas'),inp(x,'temas',{sm:true,ph:'Separe por ponto e vírgula'})):null;
 }
 function chipSet(options,arr,cls){
   return h('div',{class:'chips'},options.map(o=>{
@@ -525,9 +532,9 @@ function encCard(it,e,k,map){
     const orgUp=orgs().map(o=>o.toUpperCase());
     f=h('div',{class:'encf'},
       h('div',{},h('div',{class:'lbl'},'Responsáveis'),chipSet(orgUp,e.resp,'org'),chipSet(pessoas(true).length?pessoas(true):pessoas(),e.resp),inp(e,'respOutro',{sm:true,ph:'Outro responsável (opcional)'})),
-      h('div',{},h('div',{class:'lbl'},'Prazo'),inp(e,'prazo',{sm:true,type:'date'})));
+      h('div',{},h('div',{class:'lbl'},'Prazo'),inp(e,'prazo',{sm:true,type:'date'}),inp(e,'prazoTxt',{sm:true,ph:'Sem data? Ex.: Urgente'}),inp(e,'etapa',{sm:true,list:'dlImpacto',ph:'Etapa (opcional)'})));
   }
-  return h('div',{class:'enc '+e.tipo},head,txt,f);
+  return h('div',{class:'enc '+e.tipo},head,txt,f,temasProprios(e));
 }
 
 /* ---------- 4 Complementos ---------- */
@@ -622,7 +629,7 @@ function buildPrint(){
   // 6
   o+='<h2>6: Ações e pendências</h2><p class="note">Cada ação recebe número P-___ e é lançada na aba <b>Pendências</b> com responsável e prazo.</p>';
   o+='<table><thead><tr><th style="width:9%">Nº</th><th>Ação</th><th style="width:22%">Responsável</th><th style="width:14%">Prazo</th></tr></thead><tbody>';
-  acts.forEach((e,i)=>{o+='<tr'+(i%2?' class="z"':'')+'><td class="ctr">'+n.map[e.id]+'</td><td>'+esc(e.texto).replace(/\n/g,'<br>')+'</td><td>'+esc(joinList(e.resp,e.respOutro))+'</td><td class="ctr">'+esc(br(e.prazo))+'</td></tr>'});
+  acts.forEach((e,i)=>{o+='<tr'+(i%2?' class="z"':'')+'><td class="ctr">'+n.map[e.id]+'</td><td>'+esc(e.texto).replace(/\n/g,'<br>')+'</td><td>'+esc(joinList(e.resp,e.respOutro))+'</td><td class="ctr">'+esc(br(e.prazo)||e.prazoTxt||'')+'</td></tr>'});
   if(!acts.length)o+=emptyRows(2,4);
   o+='</tbody></table>';
 

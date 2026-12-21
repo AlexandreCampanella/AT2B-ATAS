@@ -18,11 +18,12 @@ if (error || !ata) { falha(error ? 'Erro ao carregar: ' + error.message : 'Ata n
 const projeto = ata.projeto, org = projeto.org;
 const { data: papel } = await sb.rpc('ata_papel_projeto', { p_projeto: projeto.id });
 
-document.getElementById('btnBack').href = 'index.html#/p/' + projeto.id + '/atas';
+document.getElementById('btnBack').href = new URLSearchParams(location.search).has('previa') ? 'index.html#/c/' + projeto.id + '/reunioes/' + id
+  : 'index.html#/p/' + projeto.id + (papel === 'cliente' ? '/reunioes/' + id : '/atas');
 
 // temas já usados no projeto (sugestões do campo "Tema" de cada item de pauta)
 const { data: outras } = await sb.from('ata_atas').select('itens:conteudo->itens').eq('projeto_id', projeto.id).neq('id', id);
-const temas = [...new Set((outras || []).flatMap(o => (o.itens || []).map(it => ((it && (it.tema || it.assunto)) || '').trim())).filter(Boolean))];
+const temas = [...new Set((outras || []).flatMap(o => (o.itens || []).flatMap(it => [it.tema || it.assunto, ...[...(it.registros || []), ...(it.encs || [])].flatMap(x => String(x.temas || '').split(';'))]).map(t => String(t || '').trim())).filter(Boolean))];
 
 // timbrado da empresa como fundo de página na impressão
 AT2B.timbradoDataURL(org).then(url => {
@@ -61,7 +62,7 @@ async function novaAPartir(S){
 // situação da ata
 const sel = document.getElementById('selStatus');
 sel.value = ata.status;
-sel.disabled = papel === 'leitor';
+sel.disabled = papel !== 'admin' && papel !== 'editor';
 sel.onchange = async () => {
   const { data, error } = await sb.from('ata_atas').update({ status: sel.value }).eq('id', id).select('updated_at');
   if (error || !data.length) { alert('Não foi possível mudar a situação.'); sel.value = ata.status; return; }
