@@ -305,7 +305,7 @@ async function carregarProjeto(id, previa){
   const atas = cliente ? r1.data.filter(a => a.status !== 'rascunho') : r1.data;
   let acomp = [], livres = [];
   if (cliente) { // funções que não devolvem anotação interna nem prioridade
-    const [s, t] = await Promise.all([sb.rpc('ata_situacoes', { p_projeto: id }), sb.rpc('ata_atividades_do_projeto', { p_projeto: id })]);
+    const [s, t] = await Promise.all([sb.rpc('ata_acoes_do_projeto', { p_projeto: id }), sb.rpc('ata_atividades_do_projeto', { p_projeto: id })]);
     if (s.error || t.error) throw s.error || t.error;
     acomp = s.data || []; livres = t.data || [];
   }
