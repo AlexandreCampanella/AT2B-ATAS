@@ -18,7 +18,11 @@ if (error || !ata) { falha(error ? 'Erro ao carregar: ' + error.message : 'Ata n
 const projeto = ata.projeto, org = projeto.org;
 const { data: papel } = await sb.rpc('ata_papel_projeto', { p_projeto: projeto.id });
 
-document.getElementById('btnBack').href = 'index.html#/projeto/' + projeto.id;
+document.getElementById('btnBack').href = 'index.html#/p/' + projeto.id + '/atas';
+
+// temas já usados no projeto (sugestões do campo "Tema" de cada item de pauta)
+const { data: outras } = await sb.from('ata_atas').select('itens:conteudo->itens').eq('projeto_id', projeto.id).neq('id', id);
+const temas = [...new Set((outras || []).flatMap(o => (o.itens || []).map(it => ((it && (it.tema || it.assunto)) || '').trim())).filter(Boolean))];
 
 // timbrado da empresa como fundo de página na impressão
 AT2B.timbradoDataURL(org).then(url => {
@@ -65,5 +69,5 @@ sel.onchange = async () => {
 };
 
 boot.remove();
-window.AT2B_EDITOR({ ata, projeto, org, papel: papel || 'leitor', conteudo, recuperada, salvar, novaAPartir, forcar: () => { forcar = true; } });
+window.AT2B_EDITOR({ ata, projeto, org, temas, papel: papel || 'leitor', conteudo, recuperada, salvar, novaAPartir, forcar: () => { forcar = true; } });
 })();

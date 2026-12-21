@@ -1,7 +1,8 @@
-# at2batas
+# at2batas · Sistema de Gestão de Atas
 
-Sistema de atas de reunião na nuvem, multiempresa. Evolução do painel de ata em arquivo único
-(salvo no navegador) para um app com login, banco compartilhado e timbrado por empresa.
+Sistema de atas de reunião na nuvem, multiempresa e multiprojeto. Cada projeto tem um painel com menu
+lateral (Temas, Ações, Decisões, Próxima reunião, Atas) montado a partir das atas salvas no banco, e o
+editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 
 - **Hospedagem:** Netlify (site estático, sem build).
 - **Banco, login e arquivos:** Supabase (Postgres com RLS, Auth por e-mail, Storage para timbrados).
@@ -10,14 +11,23 @@ Sistema de atas de reunião na nuvem, multiempresa. Evolução do painel de ata 
 
 | Arquivo | O que faz |
 |---|---|
-| `index.html` + `js/app.js` | Login, empresas, projetos, lista de atas, pessoas e convites, timbrado |
+| `index.html` + `js/app.js` | Login, empresas, projetos e o painel do projeto: temas, ações (lista/quadro), decisões, próxima reunião, atas, busca, pessoas |
 | `ata.html` + `js/ata.js` | O painel da ata (mesmas 10 seções e impressão em PDF), salvando na nuvem |
 | `js/comum.js` | Cliente Supabase e modelo de ata (em branco / a partir da anterior) |
 | `js/config.js` | URL do projeto Supabase e chave publicável |
 | `supabase/migrations/001_at2batas.sql` | Tabelas `ata_*`, regras de acesso (RLS), bucket `ata-timbrados` |
+| `supabase/migrations/002_admin_convites_acompanhamento.sql` | Administradores do sistema, cadastro só por convite, acompanhamento das ações |
 | `assets/timbrado-pentagono.jpg` | Timbrado da Pentágono, para enviar na tela da empresa |
 
 ## Modelo de acesso
+
+- **Administrador do sistema** (`ata_admins`, por e-mail): cria empresas, vê e gerencia todas. Cadastro só pelo SQL.
+- **Cadastro fechado:** só consegue criar conta quem é administrador do sistema ou tem convite pendente
+  (gatilho `ata_cadastro_permitido` em `auth.users`).
+- **Temas:** cada item de pauta tem um campo *Tema*; itens com o mesmo tema (ou o mesmo assunto) em atas
+  diferentes aparecem juntos no painel, lado a lado por reunião.
+- **Acompanhamento** (`ata_acompanhamento`): situação (A fazer, Em andamento, Concluída, Cancelada) e anotação
+  de cada ação P-xx, guardadas fora da ata para não alterar o documento emitido.
 
 - **Empresa** (`ata_orgs`): tem timbrado próprio. Membros com papel **admin** (gerencia pessoas e timbrado),
   **editor** (cria/edita projetos e atas) ou **leitor** (consulta e imprime).
@@ -32,7 +42,9 @@ Sistema de atas de reunião na nuvem, multiempresa. Evolução do painel de ata 
 
 ## Implantação
 
-1. Aplicar `supabase/migrations/001_at2batas.sql` no projeto Supabase.
+1. Aplicar as migrações de `supabase/migrations/` em ordem no projeto Supabase.
+   Cadastrar o primeiro administrador: `insert into public.ata_admins(email) values ('...');`
+   e criar o usuário dele em *Authentication → Users*.
 2. Preencher `js/config.js` com a URL e a chave publicável do projeto.
 3. No Supabase, em **Authentication → URL Configuration**, adicionar o endereço do site Netlify
    (ex.: `https://at2batas.netlify.app/**`) em *Redirect URLs*.

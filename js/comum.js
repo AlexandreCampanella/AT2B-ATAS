@@ -58,7 +58,7 @@ function proximoNumero(codigo, numeros){
 
 /* Cria uma ata no projeto, baseada na mais recente (ou em branco). Retorna o id. */
 async function criarAta(projeto, org, base){
-  const { data: lista, error: e1 } = await sb.from('ata_atas').select('id,numero,data,conteudo,created_at').eq('projeto_id', projeto.id).order('created_at', { ascending: false });
+  const { data: lista, error: e1 } = await sb.from('ata_atas').select('id,numero,data,conteudo,created_at').eq('projeto_id', projeto.id).order('data', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
   if (e1) throw e1;
   const numero = proximoNumero(projeto.codigo, (lista || []).map(a => a.numero));
   let conteudo;

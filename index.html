@@ -3,20 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>at2batas · Atas de reunião</title>
+<title>Sistema de Gestão de Atas · at2batas</title>
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header class="top" id="top" hidden>
-  <div class="top-in">
-    <a class="logo" href="#/">at2b<span>atas</span></a>
-    <div class="crumbs" id="crumbs"></div>
-    <span class="who" id="who"></span>
-    <button class="btn sm" id="btnSair">Sair</button>
+<div id="auth"></div>
+<div class="shell" id="shell" hidden>
+<aside id="side" aria-label="Menu principal">
+  <div class="brand"><a href="#/"><b>Sistema de Gestão de Atas</b></a><span id="ctx"></span></div>
+  <nav id="menu"></nav>
+  <div class="tools" id="tools"></div>
+</aside>
+<div id="veu"></div>
+<div class="cont">
+  <div class="topo" id="topo">
+    <button class="btn" id="abre" aria-controls="side" aria-expanded="true" aria-label="Mostrar ou esconder o menu"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    <input class="in" id="q" type="search" placeholder="Buscar nas atas do projeto" hidden>
+    <div class="nums" id="nums"></div>
   </div>
-</header>
-<main id="main"><p class="empty">Carregando…</p></main>
-<div class="toast" id="toast"></div>
+  <p class="soimp" id="soimp"></p>
+  <main id="app"><p class="empty">Carregando…</p></main>
+</div>
+</div>
+<datalist id="dlResp"></datalist>
+<div id="msg" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/config.js"></script>
 <script src="js/comum.js"></script>
