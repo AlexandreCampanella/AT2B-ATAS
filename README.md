@@ -11,7 +11,7 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 
 | Arquivo | O que faz |
 |---|---|
-| `index.html` + `js/app.js` | Login, empresas, projetos e o painel do projeto: visão geral, reuniões, pauta da próxima reunião, busca e configuração |
+| `index.html` + `js/app.js` | Login, empresas, projetos e o painel do projeto: visão geral, reuniões, pauta da próxima reunião, gestão de atividades (linha do tempo, kanban e priorização), busca e configuração |
 | `ata.html` + `js/ata.js` | O painel da ata (mesmas 10 seções e impressão em PDF), salvando na nuvem |
 | `css/tema.css` + `js/tema.js` | Cores e logo da Pentágono, nos temas claro e escuro (a impressão sai sempre clara) |
 | `js/comum.js` | Cliente Supabase e modelo de ata (em branco / a partir da anterior) |
@@ -20,6 +20,7 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 | `supabase/migrations/002_admin_convites_acompanhamento.sql` | Administradores do sistema, cadastro só por convite, acompanhamento das ações |
 | `supabase/migrations/003_projetos_leitura_ao_criar.sql` | Corrige a regra de leitura que impedia criar projetos |
 | `supabase/migrations/004_visao_do_cliente.sql` | Papel *cliente*: só atas emitidas ou aprovadas do projeto dele, sem anotações internas |
+| `supabase/migrations/005_gestao_de_atividades.sql` | Prioridade, datas e responsável das ações, e a tabela de atividades avulsas (o cliente não vê) |
 | `assets/timbrado-pentagono.jpg` | Timbrado da Pentágono, para enviar na tela da empresa |
 
 ## Modelo de acesso
