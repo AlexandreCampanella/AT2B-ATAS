@@ -121,6 +121,7 @@ let recuperando = /type=recovery/.test(location.hash);
 sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') { recuperando = true; telaLogin('nova'); } });
 
 async function iniciar(){
+  if (/SEU-PROJETO/.test((window.AT2B_CONFIG || {}).url || '')) { telaLogin('entrar', msg('info', 'Sistema em configuração: o banco de dados ainda não foi ligado. Volte em breve.')); return; }
   const s = await AT2B.sessao();
   if (!s) { telaLogin('entrar'); return; }
   if (recuperando) { telaLogin('nova'); return; }
