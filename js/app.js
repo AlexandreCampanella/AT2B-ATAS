@@ -116,7 +116,18 @@ function telaLogin(modo, aviso){
 }
 
 let recuperando = /type=recovery/.test(location.hash);
-sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') { recuperando = true; telaLogin('nova'); } });
+sb.auth.onAuthStateChange((ev, s) => {
+  if (ev === 'PASSWORD_RECOVERY') { recuperando = true; telaLogin('nova'); }
+  // outra aba deste navegador entrou com outra conta: recomeça com ela, em vez de misturar as duas
+  else if (user && s && s.user.id !== user.id) location.reload();
+});
+/* O acesso venceu ou a pessoa saiu em outra aba: volta ao login em vez de mostrar erro do banco. */
+async function semSessao(){
+  if (await AT2B.sessao()) return false;
+  user = null; cacheProj = null; shell.classList.remove('naata', 'aberto');
+  telaLogin('entrar', msg('info', 'Seu acesso expirou. Entre de novo para continuar.'));
+  return true;
+}
 
 async function iniciar(){
   if (/SEU-PROJETO/.test((window.AT2B_CONFIG || {}).url || '')) { telaLogin('entrar', msg('info', 'Sistema em configuração: o banco de dados ainda não foi ligado. Volte em breve.')); return; }
@@ -167,7 +178,7 @@ function ferramentas(extra){
   t.append(h('button', { class: 'btn', onclick: imprimir }, 'Imprimir'));
   const rotulo = () => TEMA.atual() === 'escuro' ? 'Tema claro' : 'Tema escuro';
   t.append(h('button', { class: 'btn ghost', onclick: e => { TEMA.trocar(); e.target.textContent = rotulo(); } }, rotulo()));
-  t.append(h('div', { class: 'row' }, h('span', { class: 'who' }, user.email), h('button', { class: 'btn ghost', onclick: async () => { if (!(await fecharAta())) return; await sb.auth.signOut(); location.hash = ''; telaLogin('entrar'); } }, 'Sair')));
+  t.append(h('div', { class: 'row' }, h('span', { class: 'who' }, user.email), h('button', { class: 'btn ghost', onclick: async () => { if (!(await fecharAta())) return; user = null; await sb.auth.signOut(); location.hash = ''; telaLogin('entrar'); } }, 'Sair')));
 }
 function topo(nums, busca){
   $('#volta').hidden = true;
@@ -211,7 +222,7 @@ async function rota(){
     if ((p[0] === 'p' || p[0] === 'c') && p[1]) await telaProjeto(p[1], p[2], p[3], p[0] === 'c');
     else if (p[0] === 'org' && p[1]) { cacheProj = null; await telaOrg(p[1], p[2] || 'projetos'); }
     else { cacheProj = null; await telaInicio(); }
-  } catch (e) { app.innerHTML = ''; app.append(erro(e)); }
+  } catch (e) { if (await semSessao()) return; app.innerHTML = ''; app.append(erro(e)); }
 }
 
 async function carregarOrgs(){
@@ -304,7 +315,11 @@ async function carregarProjeto(id, previa){
   // o banco já esconde rascunhos do cliente; o filtro faz a prévia da equipe mostrar o mesmo
   const atas = cliente ? r1.data.filter(a => a.status !== 'rascunho') : r1.data;
   let acomp = [], livres = [];
-  if (cliente) { const r = await sb.rpc('ata_situacoes', { p_projeto: id }); if (r.error) throw r.error; acomp = r.data || []; }
+  if (cliente) { // funções que não devolvem anotação interna nem prioridade
+    const [s, t] = await Promise.all([sb.rpc('ata_acoes_do_projeto', { p_projeto: id }), sb.rpc('ata_atividades_do_projeto', { p_projeto: id })]);
+    if (s.error || t.error) throw s.error || t.error;
+    acomp = s.data || []; livres = t.data || [];
+  }
   else if (atas.length) { const r = await sb.from('ata_acompanhamento').select(CAMPOS_ACOMP).in('ata_id', atas.map(a => a.id)); if (r.error) throw r.error; acomp = r.data || []; }
   if (!cliente) { const r = await sb.from('ata_atividades').select(CAMPOS_LIVRE).eq('projeto_id', id).order('created_at'); if (r.error) throw r.error; livres = r.data || []; }
   return derivar({ p, papel, papelOrg, atas, acomp, livres, cliente });
@@ -379,8 +394,8 @@ async function telaProjeto(id, view, arg, previa){
   menu([
     { t: 'Visão geral', ic: 'casa', on: on('geral'), href: b + '/geral' },
     { t: 'Reuniões', ic: 'atas', n: D.atas.length, on: on('reunioes'), href: b + '/reunioes', sub: on('reunioes') ? recentes.map(a => ({ t: (brc(a.data) || 'Sem data') + ' · ' + a.rot, on: a.id === arg, href: b + '/reunioes/' + a.id })) : null },
-    ...(D.cliente ? [] : [{ t: 'Próxima reunião', ic: 'proxima', on: on('proxima'), href: b + '/proxima' },
-      { t: 'Gestão de Atividades', ic: 'atividades', on: on('atividades'), href: b + '/atividades' }]),
+    ...(D.cliente ? [] : [{ t: 'Próxima reunião', ic: 'proxima', on: on('proxima'), href: b + '/proxima' }]),
+    { t: 'Gestão de Atividades', ic: 'atividades', on: on('atividades'), href: b + '/atividades' },
     '-', { t: 'Todos os projetos', ic: 'empresa', href: '#/' }
   ], P.nome);
   if (naAta) { ferramentas([]); topo([]); app.innerHTML = ''; mostrarAta(D, arg); return; }
@@ -389,10 +404,10 @@ async function telaProjeto(id, view, arg, previa){
   cabecalhoImpressao(D);
 
   app.innerHTML = '';
-  if (cacheProj.previa) app.append(h('div', { class: 'lei previa' }, h('b', {}, 'Prévia: é isto que o cliente vê. '), 'Rascunhos, anotações internas e a pauta em preparação não aparecem aqui. ', h('a', { href: '#/p/' + P.id }, 'Voltar ao painel da equipe')));
+  if (cacheProj.previa) app.append(h('div', { class: 'lei previa' }, h('b', {}, 'Prévia: é isto que o cliente vê. '), 'Rascunhos, anotações internas, prioridades e a pauta em preparação não aparecem aqui. ', h('a', { href: '#/p/' + P.id }, 'Voltar ao painel da equipe')));
   if (U.q.trim()) { vBusca(D); return; }
-  const telas = { geral: vGeral, reunioes: vReuniao };
-  if (!D.cliente) Object.assign(telas, { proxima: vProxima, atividades: vAtividades });
+  const telas = { geral: vGeral, reunioes: vReuniao, atividades: vAtividades };
+  if (!D.cliente) telas.proxima = vProxima;
   if (D.pode) telas.config = vConfig;
   (telas[view] || vGeral)(D, arg);
   window.scrollTo(0, 0);
@@ -655,7 +670,7 @@ async function salvarAtividade(D, it, campos){
 }
 
 function vAtividades(D, visao){
-  if (!VISOES.some(v => v[0] === visao)) visao = 'linha';
+  if (D.cliente || !VISOES.some(v => v[0] === visao)) visao = 'linha';
   const todas = listarAtividades(D), n = (s) => todas.filter(i => i.sit === s).length;
   app.append(h('div', { class: 'head' }, h('div', {}, h('h2', {}, 'Gestão de Atividades'),
     h('p', { class: 'sub' }, todas.length ? conta(todas.length, 'atividade', 'atividades') + ': ' + conta(n('Concluída'), 'concluída', 'concluídas') + ', ' + n('Em andamento') + ' em andamento e ' + n('A fazer') + ' a fazer.' : 'As ações registradas nas atas aparecem aqui sozinhas.')),
@@ -667,7 +682,7 @@ function vAtividades(D, visao){
     const s = h('select', { class: 'in', 'aria-label': rot }, ops.map(([v, t]) => h('option', { value: v }, t)));
     s.value = filtro[campo]; s.onchange = () => { filtro[campo] = s.value; rota(); }; return s;
   };
-  app.append(h('div', { class: 'barra' }, h('nav', { class: 'tabs2', 'aria-label': 'Modo de ver' }, VISOES.map(([v, t]) => h('a', { href: base() + '/atividades/' + v, class: v === visao ? 'on' : '', 'aria-current': v === visao ? 'page' : null }, t))),
+  app.append(h('div', { class: 'barra' }, D.cliente ? h('h3', { class: 'sec' }, 'Linha do tempo') : h('nav', { class: 'tabs2', 'aria-label': 'Modo de ver' }, VISOES.map(([v, t]) => h('a', { href: base() + '/atividades/' + v, class: v === visao ? 'on' : '', 'aria-current': v === visao ? 'page' : null }, t))),
     visao === 'linha' ? escolha('sit', 'Situação', [['', 'Todas as situações'], ['abertas', 'Em aberto'], ['Concluída', 'Executadas']]) : null,
     escolha('resp', 'Responsável', [['', 'Todos os responsáveis'], ...resps.map(r => [r, r]), ['-', 'Sem responsável']])));
 
@@ -728,7 +743,7 @@ function linhaDoTempo(D, its){
   if (reun.length) G.append(h('div', { class: 'gl' }, h('b', {}, 'Reuniões'), trilho(reun.map(a => h('a', { class: 'reu', href: base() + '/reunioes/' + a.id, style: 'left:' + pos(num(a.data)) + '%', title: br(a.data) + ' · ' + (a.titulo || a.rot), 'aria-label': 'Reunião de ' + br(a.data) })))));
   [...its].sort((a, b) => a.de.localeCompare(b.de) || (a.id || 'Z').localeCompare(b.id || 'Z', 'pt', { numeric: true })).forEach(i => {
     const p = pos(num(i.de)), f = pos(num(ate(i)) + 1);
-    G.append(h('div', { class: 'gl' }, h('div', {}, h('button', { class: 'tx', onclick: () => abrirAtividade(D, i) }, i.id ? h('b', { class: 'id' }, i.id + ' ') : null, i.texto),
+    G.append(h('div', { class: 'gl' }, h('div', {}, h(D.cliente ? 'div' : 'button', { class: 'tx', onclick: D.cliente ? null : () => abrirAtividade(D, i) }, i.id ? h('b', { class: 'id' }, i.id + ' ') : null, i.texto),
       h('div', { class: 'meta' }, i.sit === 'Concluída' ? '' : i.sit + ' · ', prazoDe(i), ' · ' + (i.resp || 'Sem responsável'))),
       trilho(h('div', { class: 'bar b' + SITS.indexOf(i.sit) + (i.late ? ' late' : ''), style: 'left:' + p + '%;width:' + (f - p) + '%', title: br(i.de) + ' a ' + (i.fim || i.prazo ? br(i.fim || i.prazo) : 'hoje, sem prazo') }))));
   });
