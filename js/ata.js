@@ -19,7 +19,7 @@ const projeto = ata.projeto, org = projeto.org;
 const { data: papel } = await sb.rpc('ata_papel_projeto', { p_projeto: projeto.id });
 
 document.getElementById('btnBack').href = new URLSearchParams(location.search).has('previa') ? 'index.html#/c/' + projeto.id + '/reunioes/' + id
-  : 'index.html#/p/' + projeto.id + (papel === 'cliente' ? '/reunioes/' + id : '/atas');
+  : 'index.html#/p/' + projeto.id + '/reunioes/' + id;
 
 // temas já usados no projeto (sugestões do campo "Tema" de cada item de pauta)
 const { data: outras } = await sb.from('ata_atas').select('itens:conteudo->itens').eq('projeto_id', projeto.id).neq('id', id);

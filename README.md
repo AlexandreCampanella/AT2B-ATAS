@@ -1,7 +1,7 @@
 # at2batas · Sistema de Gestão de Atas
 
 Sistema de atas de reunião na nuvem, multiempresa e multiprojeto. Cada projeto tem um painel com menu
-lateral (Temas, Ações, Decisões, Próxima reunião, Atas) montado a partir das atas salvas no banco, e o
+lateral (Visão geral, Reuniões, Próxima reunião) montado a partir das atas salvas no banco, e o
 editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 
 - **Hospedagem:** site estático, sem build. Serve no Cloudflare Pages (cabeçalhos em `_headers`) ou no Vercel (`vercel.json`).
@@ -11,7 +11,7 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 
 | Arquivo | O que faz |
 |---|---|
-| `index.html` + `js/app.js` | Login, empresas, projetos e o painel do projeto: temas, ações (lista/quadro), decisões, próxima reunião, atas, busca, pessoas |
+| `index.html` + `js/app.js` | Login, empresas, projetos e o painel do projeto: visão geral, reuniões, pauta da próxima reunião, busca e configuração |
 | `ata.html` + `js/ata.js` | O painel da ata (mesmas 10 seções e impressão em PDF), salvando na nuvem |
 | `js/comum.js` | Cliente Supabase e modelo de ata (em branco / a partir da anterior) |
 | `js/config.js` | URL do projeto Supabase e chave publicável |
@@ -26,8 +26,10 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 - **Administrador do sistema** (`ata_admins`, por e-mail): cria empresas, vê e gerencia todas. Cadastro só pelo SQL.
 - **Cadastro fechado:** só consegue criar conta quem é administrador do sistema ou tem convite pendente
   (gatilho `ata_cadastro_permitido` em `auth.users`).
-- **Temas:** cada item de pauta tem um campo *Tema*; itens com o mesmo tema (ou o mesmo assunto) em atas
-  diferentes aparecem juntos no painel, lado a lado por reunião.
+- **Próxima reunião:** a pauta é uma ata em rascunho ainda sem discussão. Se não houver uma, o painel sugere os itens a
+  partir da última ata (pauta prevista, pontos a confirmar e ações em aberto, por tema) e só grava quando alguém edita.
+  Cada item tem `definir` (um ponto por linha), que aparece no editor da ata e não sai no PDF.
+- **Temas:** o campo *Tema* do item de pauta agrupa os assuntos na sugestão da próxima pauta.
 - **Acompanhamento** (`ata_acompanhamento`): situação (A fazer, Em andamento, Concluída, Cancelada) e anotação
   de cada ação P-xx, guardadas fora da ata para não alterar o documento emitido.
 
@@ -35,8 +37,8 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
   **editor** (cria/edita projetos e atas) ou **leitor** (consulta e imprime).
 - **Projeto** (`ata_projetos`): código base da numeração (`CÓDIGO-AT-001`) e contrato.
   Pode ter **convidados externos** (`ata_projeto_membros`, editor ou leitor) que só veem aquele projeto.
-- **Cliente** (papel `cliente` em `ata_projeto_membros`): abre o painel do cliente, com visão geral, reuniões, temas,
-  decisões, ações, documentos e participantes de todas as atas emitidas ou aprovadas. Não vê rascunhos, anotações de
+- **Cliente** (papel `cliente` em `ata_projeto_membros`): vê a visão geral e as reuniões, com todas as atas
+  emitidas ou aprovadas. Não vê rascunhos, a pauta em preparação, anotações de
   acompanhamento nem e-mails da equipe (regras no banco; a situação das ações vem da função `ata_situacoes`).
   A equipe confere o mesmo painel em **Ver como cliente** (`#/c/<projeto>`).
 - **Numeração:** D-xx e P-xx seguem a sequência do projeto. Cada ata guarda o primeiro número em `meta.iniD` e `meta.iniP`.

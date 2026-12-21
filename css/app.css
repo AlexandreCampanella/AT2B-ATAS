@@ -145,3 +145,17 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .sit{font-weight:600;font-size:15px}.sit.s1{color:var(--dark)}.sit.s2{color:var(--ok)}.sit.s3{color:var(--mut)}
 @media(max-width:900px){.geral{grid-template-columns:minmax(0,1fr)}}
 @media print{.previa{display:none}}
+
+/* ===== pauta da próxima reunião ===== */
+.pauta{list-style:none;margin:22px 0 14px;padding:0;max-width:1100px}
+.pauta li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:4px 12px;padding:14px 0;border-top:1px solid var(--line)}
+.pauta .n{font-weight:700;color:var(--dark);font-size:18px;padding-top:7px}
+.pauta .in{border-color:transparent;background:none}.pauta .in:hover:enabled{border-color:var(--line)}.pauta .in:focus{border-color:var(--pri);background:#fff}
+.pauta .as{font-weight:700;font-size:18px;color:var(--dark)}
+.pauta .def{min-height:0;resize:none;overflow:hidden;field-sizing:content}
+.pauta .in:disabled{opacity:1;-webkit-text-fill-color:currentColor}
+.bts{display:flex;gap:4px;align-self:start}.bts .btn{border-color:transparent;color:var(--mut);min-width:36px}
+.dt{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:14px}.dt .in{width:auto}
+.acts{align-items:center}
+@media(max-width:640px){.pauta li{grid-template-columns:24px minmax(0,1fr)}.bts{grid-column:2}}
+@media print{.bts{display:none}.head .acts{display:none!important}main>.btn{display:none}}

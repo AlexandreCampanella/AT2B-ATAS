@@ -9,7 +9,6 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const br = (s) => { if (!s) return ''; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? m[3] + '/' + m[2] + '/' + m[1] : s; };
 const brc = (s) => br(s).slice(0, 5);
-const quando = (s) => s ? new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
 const pad2 = (n) => String(n).padStart(2, '0');
 const PAPEIS = { admin: 'Administrador', editor: 'Editor', leitor: 'Leitor', cliente: 'Cliente' };
 const STATUS = { rascunho: 'Rascunho', emitida: 'Emitida', aprovada: 'Aprovada' };
@@ -17,14 +16,10 @@ const SITS = ['A fazer', 'Em andamento', 'Concluída', 'Cancelada'];
 const FECHADA = (s) => s === 'Concluída' || s === 'Cancelada';
 const SITE = location.origin + location.pathname.replace(/[^/]*$/, '');
 const ICON = {
-  temas: 'M3 4h6v6H3zM11 4h6v6h-6zM3 12h6v5H3zM11 12h6v5h-6z',
-  acoes: 'M3 5l1.5 1.5L7 4M3 11l1.5 1.5L7 10M10 5.5h7M10 11.5h7M10 16.5h7',
-  decisoes: 'M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15M6.8 10.2l2.2 2.2l4.3-4.6',
   proxima: 'M3 5h14v12H3zM3 9h14M7 3v4M13 3v4',
   atas: 'M5 2.5h7l3.5 3.5v11.5H5zM8 9h5M8 12.5h5',
   pessoas: 'M7 9a3 3 0 1 0 0-6a3 3 0 0 0 0 6M2 17c0-3 2.2-5 5-5s5 2 5 5M14 9a2.5 2.5 0 1 0 0-5M15 12c2 .4 3 2.2 3 5',
   config: 'M10 7a3 3 0 1 0 0 6a3 3 0 0 0 0-6M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4',
-  docs: 'M3 5h5l2 2h7v9H3z',
   casa: 'M3 9l7-6l7 6v8H3zM8 17v-5h4v5',
   empresa: 'M3 17V5l7-2v14M10 7h7v10M6 7h1M6 10h1M6 13h1M13 10h1M13 13h1'
 };
@@ -180,7 +175,6 @@ function topo(nums, busca){
 /* ================= ROTAS ================= */
 window.addEventListener('hashchange', () => { if (user) rota(); });
 const base = () => (cacheProj.previa ? '#/c/' : '#/p/') + cacheProj.id; // #/c/ = equipe vendo como cliente
-const hrefTema = (T) => base() + '/temas/' + encodeURIComponent(T.key);
 let cacheProj = null; // { id, dados } para não recarregar a cada clique dentro do projeto
 
 async function rota(){
@@ -261,7 +255,7 @@ function novoProjeto(org){
     ev.preventDefault();
     const { data, error } = await sb.from('ata_projetos').insert({ org_id: org.id, codigo: codigo.value.trim(), nome: nome.value.trim(), contrato: contrato.value.trim() || null }).select('id').single();
     if (error) { out.innerHTML = ''; out.append(erro(error)); return; }
-    location.hash = '#/p/' + data.id + '/atas';
+    location.hash = '#/p/' + data.id + '/proxima';
   };
   app.innerHTML = ''; app.append(f); codigo.focus();
 }
@@ -287,7 +281,12 @@ async function carregarProjeto(id, previa){
 
 /* Monta temas, decisões e ações a partir do JSON de cada ata. */
 const partes = (s) => String(s || '').split(';').map(t => t.trim()).filter(Boolean);
+const temTexto = (a) => ((a.conteudo && a.conteudo.itens) || []).some(it => (it.encs || []).length || (it.registros || []).some(r => (r.t || '').trim()));
+/* Rascunho ainda sem discussão nem término é a pauta da próxima reunião, não uma reunião realizada. */
+const emPreparo = (a) => a.status === 'rascunho' && !temTexto(a) && !((a.conteudo && a.conteudo.meta) || {}).termino;
 function derivar(D){
+  const prox = D.atas.filter(emPreparo).pop() || null;
+  D = { ...D, prox, atas: D.atas.filter(a => a !== prox) };
   const temas = new Map(), dec = [], ac = [];
   const acomp = Object.fromEntries(D.acomp.map(x => [x.ata_id + '|' + x.enc_id, x]));
   const tema = (nome) => { const key = norm(nome); if (!temas.has(key)) temas.set(key, { key, nome, porAta: new Map(), dec: [], ac: [], atas: new Set() }); return temas.get(key); };
@@ -328,7 +327,7 @@ function derivar(D){
   return { ...D, temas: [...temas.values()], dec, ac, ultima, pode: !D.cliente && (D.papel === 'admin' || D.papel === 'editor') };
 }
 
-const U = { q: '', f: { ata: '', resp: '', sit: 'abertas', tema: '' }, grp: 'tema', modo: 'lista' };
+const U = { q: '' };
 
 async function telaProjeto(id, view, arg, previa){
   if (!cacheProj || cacheProj.id !== id || cacheProj.previa !== previa) {
@@ -336,38 +335,29 @@ async function telaProjeto(id, view, arg, previa){
     const d = await carregarProjeto(id, previa);
     if (!d) { app.innerHTML = ''; app.append(msg('err', 'Projeto não encontrado ou sem acesso.')); return; }
     cacheProj = { id, d, previa }; U.q = '';
-    Object.assign(U.f, { ata: '', resp: '', sit: 'abertas', tema: '' });
   }
   const D = cacheProj.d, P = D.p;
-  if (D.cliente) { telaCliente(D, view || 'geral', arg); return; }
-  view = view || 'temas';
-  const abertas = D.ac.filter(x => !FECHADA(x.sit));
-  const nAb = (T) => T.ac.filter(x => !FECHADA(x.sit)).length;
-  if (view === 'temas' && !arg && D.temas.length) arg = D.temas[0].key;
+  const b = base(), recentes = [...D.atas].reverse();
+  view = view || 'geral';
+  if (view === 'reunioes' && !arg && recentes.length) arg = recentes[0].id;
   const on = (v) => !U.q && view === v;
   menu([
-    { t: 'Temas', ic: 'temas', on: on('temas'), href: '#/p/' + id + '/temas', sub: view === 'temas' && !U.q ? D.temas.map(T => ({ t: T.nome, n: nAb(T), on: T.key === arg, href: '#/p/' + id + '/temas/' + encodeURIComponent(T.key) })) : null },
-    { t: 'Ações', ic: 'acoes', n: abertas.length, on: on('acoes'), href: '#/p/' + id + '/acoes' },
-    { t: 'Decisões', ic: 'decisoes', n: D.dec.length, on: on('decisoes'), href: '#/p/' + id + '/decisoes' },
-    { t: 'Próxima reunião', ic: 'proxima', on: on('proxima'), href: '#/p/' + id + '/proxima' },
-    { t: 'Atas', ic: 'atas', n: D.atas.length, on: on('atas'), href: '#/p/' + id + '/atas' },
-    ...(D.papelOrg === 'admin' ? [{ t: 'Pessoas', ic: 'pessoas', on: on('pessoas'), href: '#/p/' + id + '/pessoas' }] : []),
-    ...(D.pode ? [{ t: 'Dados do projeto', ic: 'config', on: on('config'), href: '#/p/' + id + '/config' }] : []),
-    '-', { t: 'Todos os projetos', ic: 'casa', href: '#/' }
+    { t: 'Visão geral', ic: 'casa', on: on('geral'), href: b + '/geral' },
+    { t: 'Reuniões', ic: 'atas', n: D.atas.length, on: on('reunioes'), href: b + '/reunioes', sub: on('reunioes') ? recentes.map(a => ({ t: (brc(a.data) || 'Sem data') + ' · ' + a.rot, on: a.id === arg, href: b + '/reunioes/' + a.id })) : null },
+    ...(D.cliente ? [] : [{ t: 'Próxima reunião', ic: 'proxima', on: on('proxima'), href: b + '/proxima' }]),
+    '-', { t: 'Todos os projetos', ic: 'empresa', href: '#/' }
   ], P.nome);
-  ferramentas(D.pode ? [h('button', { class: 'btn pri', onclick: (ev) => novaAta(D, ev.target) }, '+ Nova ata'), h('button', { class: 'btn', onclick: () => { location.hash = '#/c/' + id; } }, 'Ver como cliente')] : []);
-  const irAc = (f) => () => { Object.assign(U.f, { ata: '', resp: '', sit: 'abertas', tema: '' }, f); location.hash = '#/p/' + id + '/acoes'; if (view === 'acoes') rota(); };
-  topo([
-    { n: abertas.length, t: 'ações em aberto', fn: irAc({}) },
-    { n: abertas.filter(x => x.late).length, t: 'atrasadas', fn: irAc({ sit: 'atrasadas' }) },
-    { n: abertas.filter(x => !x.prazo).length, t: 'sem prazo', fn: irAc({ sit: 'semprazo' }) },
-    { n: abertas.filter(x => !x.resp).length, t: 'sem responsável', fn: irAc({ sit: 'semresp' }) }
-  ], buscaProjeto(D));
+  ferramentas(D.pode ? [h('button', { class: 'btn', onclick: () => { location.hash = '#/c/' + id; } }, 'Ver como cliente')] : []);
+  topo([], buscaProjeto(D));
   cabecalhoImpressao(D);
 
   app.innerHTML = '';
+  if (cacheProj.previa) app.append(h('div', { class: 'lei previa' }, h('b', {}, 'Prévia: é isto que o cliente vê. '), 'Rascunhos, anotações internas e a pauta em preparação não aparecem aqui. ', h('a', { href: '#/p/' + P.id }, 'Voltar ao painel da equipe')));
   if (U.q.trim()) { vBusca(D); return; }
-  ({ temas: vTemas, acoes: vAcoes, decisoes: vDecisoes, proxima: vProxima, atas: vAtas, pessoas: vPessoas, config: vConfig }[view] || vTemas)(D, arg);
+  const telas = { geral: vGeral, reunioes: vReuniao };
+  if (!D.cliente) telas.proxima = vProxima;
+  if (D.pode) telas.config = vConfig;
+  (telas[view] || vGeral)(D, arg);
   window.scrollTo(0, 0);
 }
 function buscaProjeto(D){
@@ -379,62 +369,16 @@ function cabecalhoImpressao(D){
 }
 function menuSemSel(){ document.querySelectorAll('#menu [aria-current=true]').forEach(b => b.setAttribute('aria-current', 'false')); }
 
-async function novaAta(D, btn){
-  if (btn) btn.disabled = true;
-  try { const nid = await AT2B.criarAta(D.p, D.p.org, null); location.href = 'ata.html?id=' + nid; }
-  catch (e) { alert('Não foi possível criar a ata: ' + e.message); if (btn) btn.disabled = false; }
-}
-const abrirAta = (a) => { location.href = 'ata.html?id=' + a.id; };
-const lnkAta = (a) => h('a', { href: cacheProj.d.cliente ? base() + '/reunioes/' + a.id : 'ata.html?id=' + a.id, class: 'link', title: a.numero }, brc(a.data) + ' ' + a.rot);
-const lnkTemas = (x) => x.temas.map(T => h('button', { class: 'link', onclick: () => { location.hash = hrefTema(T); } }, T.nome));
-
-function semAtas(D){
-  app.append(h('h2', {}, D.p.nome), h('p', { class: 'sub' }, D.p.codigo + (D.p.contrato ? ' · ' + D.p.contrato : '')),
-    h('div', { class: 'lei' }, h('b', {}, 'Nenhuma ata ainda. '), D.pode ? 'Use “+ Nova ata” no menu para registrar a primeira reunião, ou importe uma ata salva do painel antigo (.json) em Atas.' : 'Quando a primeira ata for registrada, os temas, decisões e ações aparecem aqui.'));
-}
-
-/* ================= VISÃO DO CLIENTE ================= */
-function telaCliente(D, view, arg){
-  const P = D.p, b = base(), abertas = D.ac.filter(x => !FECHADA(x.sit));
-  const recentes = [...D.atas].reverse();
-  if (view === 'temas' && !arg && D.temas.length) arg = D.temas[0].key;
-  if (view === 'reunioes' && !arg && recentes.length) arg = recentes[0].id;
-  const on = (v) => !U.q && view === v;
-  menu([
-    { t: 'Visão geral', ic: 'casa', on: on('geral'), href: b + '/geral' },
-    { t: 'Reuniões', ic: 'atas', n: D.atas.length, on: on('reunioes'), href: b + '/reunioes', sub: on('reunioes') ? recentes.map(a => ({ t: brc(a.data) + ' · ' + a.rot, on: a.id === arg, href: b + '/reunioes/' + a.id })) : null },
-    { t: 'Temas', ic: 'temas', n: D.temas.length, on: on('temas'), href: b + '/temas', sub: on('temas') ? D.temas.map(T => ({ t: T.nome, n: T.ac.filter(x => !FECHADA(x.sit)).length, on: T.key === arg, href: hrefTema(T) })) : null },
-    { t: 'Decisões', ic: 'decisoes', n: D.dec.length, on: on('decisoes'), href: b + '/decisoes' },
-    { t: 'Ações', ic: 'acoes', n: abertas.length, on: on('acoes'), href: b + '/acoes' },
-    { t: 'Próxima reunião', ic: 'proxima', on: on('proxima'), href: b + '/proxima' },
-    { t: 'Documentos e riscos', ic: 'docs', on: on('documentos'), href: b + '/documentos' },
-    { t: 'Participantes', ic: 'pessoas', on: on('participantes'), href: b + '/participantes' },
-    '-', { t: 'Todos os projetos', ic: 'casa', href: '#/' }
-  ], P.nome);
-  ferramentas([]);
-  const irAc = (sit) => () => { Object.assign(U.f, { ata: '', resp: '', tema: '', sit }); location.hash = b + '/acoes'; if (view === 'acoes') rota(); };
-  topo([
-    { n: D.atas.length, t: D.atas.length === 1 ? 'reunião' : 'reuniões', fn: () => { location.hash = b + '/reunioes'; } },
-    { n: D.dec.length, t: 'decisões', fn: () => { location.hash = b + '/decisoes'; } },
-    { n: abertas.length, t: 'ações em aberto', fn: irAc('abertas') },
-    { n: D.ac.filter(x => x.sit === 'Concluída').length, t: 'ações concluídas', fn: irAc('Concluída') }
-  ], buscaProjeto(D));
-  cabecalhoImpressao(D);
-  app.innerHTML = '';
-  if (cacheProj.previa) app.append(h('div', { class: 'lei previa' }, h('b', {}, 'Prévia: é isto que o cliente vê. '), 'Rascunhos e anotações internas não aparecem aqui. ', h('a', { href: '#/p/' + P.id }, 'Voltar ao painel da equipe')));
-  if (U.q.trim()) { vBusca(D); return; }
-  ({ geral: vGeral, reunioes: vReuniao, temas: vTemas, acoes: vAcoes, decisoes: vDecisoes, proxima: vProxima, documentos: vDocumentos, participantes: vParticipantes }[view] || vGeral)(D, arg);
-  window.scrollTo(0, 0);
-}
-
+const lnkAta = (a) => h('a', { href: base() + '/reunioes/' + a.id, class: 'link', title: a.numero }, brc(a.data) + ' ' + a.rot);
 const conta = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
 const localDe = (M) => [M.presencial ? 'Presencial' + (M.localPres ? ' · ' + M.localPres : '') : '', M.online ? 'Online' + (M.localOnline ? ' · ' + M.localOnline : '') : ''].filter(Boolean).join(' e ');
 const horaDe = (M) => M.inicio ? M.inicio + (M.termino ? ' às ' + M.termino : '') : '';
 
 function vGeral(D){
   const b = base();
-  app.append(h('h2', {}, D.p.nome), h('p', { class: 'sub' }, D.p.contrato || D.p.codigo));
-  if (!D.atas.length) { app.append(h('p', { class: 'empty' }, 'As informações aparecem aqui quando a primeira ata for emitida.')); return; }
+  app.append(h('div', { class: 'head' }, h('div', {}, h('h2', {}, D.p.nome), h('p', { class: 'sub' }, D.p.contrato || D.p.codigo)),
+    D.pode ? h('div', { class: 'acts' }, h('a', { class: 'btn', href: b + '/config' }, 'Configurar projeto')) : null));
+  if (!D.atas.length) { app.append(h('p', { class: 'empty' }, D.cliente ? 'As informações aparecem aqui quando a primeira ata for emitida.' : 'Nenhuma reunião registrada. Comece pela pauta em Próxima reunião.')); return; }
   const ult = D.ultima, prox = (ult && ult.conteudo.prox) || {};
   const doCliente = D.ac.filter(x => !FECHADA(x.sit) && ehDoCliente(D, x));
   const cliente = nomeCliente(D);
@@ -443,7 +387,7 @@ function vGeral(D){
   [...D.atas].reverse().forEach(a => {
     const C = a.conteudo || {}, M = C.meta || {};
     const nD = D.dec.filter(x => x.ata === a).length, nP = D.ac.filter(x => x.ata === a).length;
-    linha.append(h('li', {}, h('a', { href: b + '/reunioes/' + a.id }, br(a.data) + ' · ' + (a.titulo || a.rot)),
+    linha.append(h('li', {}, h('a', { href: b + '/reunioes/' + a.id }, (br(a.data) || 'Sem data') + ' · ' + (a.titulo || a.rot)), a.status === 'rascunho' ? h('span', { class: 'st rascunho' }, 'Rascunho') : null,
       h('p', { class: 'meta' }, [a.rot, horaDe(M), localDe(M)].filter(Boolean).join(' · ')),
       h('p', {}, (C.itens || []).map(i => i.assunto).filter(Boolean).join('; ')),
       h('p', { class: 'meta' }, conta(nD, 'decisão', 'decisões') + ' e ' + conta(nP, 'ação', 'ações'))));
@@ -451,8 +395,9 @@ function vGeral(D){
   app.append(h('div', { class: 'geral' },
     h('section', {}, h('h3', { class: 'sec' }, 'Reuniões realizadas'), linha),
     h('section', {}, h('h3', { class: 'sec' }, 'Próxima reunião'),
-      h('p', {}, h('b', {}, prox.quando || 'Data a definir')), prox.pauta ? h('p', { class: 'pre' }, prox.pauta) : null,
+      h('p', {}, h('b', {}, (!D.cliente && D.prox && br(D.prox.data)) || prox.quando || 'Data a definir')), prox.pauta ? h('p', { class: 'pre' }, prox.pauta) : null,
       h('p', { class: 'meta' }, 'Conforme a ' + ult.rot + ' de ' + br(ult.data) + '.'),
+      D.cliente ? null : h('p', { style: 'margin-top:8px' }, h('a', { href: b + '/proxima' }, 'Abrir a pauta')),
       cliente ? [h('h3', { class: 'sec' }, 'Ações que envolvem o ' + cliente + ' (' + doCliente.length + ')'),
         doCliente.length ? h('ul', { class: 'curta' }, doCliente.map(x => h('li', {}, h('b', { class: 'id' }, x.id), ' ', x.texto, h('span', { class: 'meta' }, ' ' + x.resp + ' · ' + (x.prazo ? br(x.prazo) : x.prazoTxt || 'sem prazo')))))
           : h('p', { class: 'none' }, 'Nenhuma ação em aberto.')] : null)));
@@ -462,11 +407,6 @@ function vGeral(D){
   if (!ultDec.length) app.append(h('p', { class: 'none' }, 'Nenhuma decisão registrada ainda.'));
   ultDec.forEach(x => app.append(linhaDec(x)));
 
-  app.append(h('h3', { class: 'sec' }, 'Temas tratados'));
-  app.append(h('table', { class: 'list' }, h('thead', {}, h('tr', {}, ['Tema', 'Reuniões', 'Decisões', 'Ações em aberto'].map(t => h('th', {}, t)))),
-    h('tbody', {}, D.temas.map(T => h('tr', { class: 'click', onclick: () => { location.hash = hrefTema(T); } },
-      h('td', {}, h('a', { href: hrefTema(T) }, T.nome)), h('td', {}, D.atas.filter(a => T.atas.has(a.id)).map(a => brc(a.data)).join(', ')),
-      h('td', {}, String(T.dec.length)), h('td', {}, String(T.ac.filter(x => !FECHADA(x.sit)).length)))))));
 }
 const nomeCliente = (D) => { const a = [...D.atas].reverse().find(a => a.conteudo && a.conteudo.emissao && (a.conteudo.emissao.orgB || '').trim()); return a ? a.conteudo.emissao.orgB.trim() : ''; };
 function ehDoCliente(D, x){
@@ -477,12 +417,12 @@ function ehDoCliente(D, x){
 
 /* Uma reunião inteira: identificação, participantes, discussão, decisões, ações, documentos e próxima. */
 function vReuniao(D, id){
-  if (!D.atas.length) { semAtas(D); return; }
+  if (!D.atas.length) { app.append(h('h2', {}, 'Reuniões'), h('p', { class: 'empty' }, 'Nenhuma reunião registrada ainda.')); return; }
   const a = D.atas.find(x => x.id === id);
   if (!a) { app.append(msg('err', 'Reunião não encontrada ou ainda não emitida.')); return; }
   const C = a.conteudo || {}, M = C.meta || {}, prox = C.prox || {};
-  app.append(h('div', { class: 'head' }, h('div', {}, h('h2', {}, br(a.data) + ' · ' + (a.titulo || 'Reunião')), h('p', { class: 'sub' }, a.numero + ' ', h('span', { class: 'st ' + a.status }, STATUS[a.status]))),
-    h('div', { class: 'acts' }, h('a', { class: 'btn pri', href: 'ata.html?id=' + a.id + (cacheProj.previa ? '&previa=1' : '') }, 'Abrir ata para imprimir'))));
+  app.append(h('div', { class: 'head' }, h('div', {}, h('h2', {}, (br(a.data) || 'Sem data') + ' · ' + (a.titulo || 'Reunião')), h('p', { class: 'sub' }, a.numero + ' ', h('span', { class: 'st ' + a.status }, STATUS[a.status]))),
+    h('div', { class: 'acts' }, h('a', { class: 'btn pri', href: 'ata.html?id=' + a.id + (cacheProj.previa ? '&previa=1' : '') }, D.pode ? 'Abrir ata' : 'Abrir ata para imprimir'))));
   const dl = h('dl', {}), campo = (t, v) => { if (v) dl.append(h('dt', {}, t), h('dd', {}, v)); };
   campo('Horário', horaDe(M)); campo('Local', localDe(M)); campo('Tipo', [...(M.tipos || []), M.tipoOutra].filter(Boolean).join(', '));
   campo('Etapa', (M.etapas || []).join(', ')); campo('Convocada por', M.convocada); campo('Redigida por', M.redigida);
@@ -496,59 +436,18 @@ function vReuniao(D, id){
       regs.length ? h('ul', { class: 'reg' }, regs.map(t => h('li', {}, t))) : h('p', { class: 'none' }, 'Sem registro de discussão.')));
   });
   const ds = D.dec.filter(x => x.ata === a), as = D.ac.filter(x => x.ata === a);
-  app.append(h('h3', { class: 'sec' }, 'Decisões')); if (!ds.length) app.append(h('p', { class: 'none' }, 'Nenhuma decisão registrada.')); ds.forEach(x => app.append(linhaDec(x)));
+  app.append(h('h3', { class: 'sec' }, 'Decisões')); if (!ds.length) app.append(h('p', { class: 'none' }, 'Nenhuma decisão registrada.')); ds.forEach(x => app.append(linhaDec(x, true)));
   app.append(h('h3', { class: 'sec' }, 'Ações')); if (!as.length) app.append(h('p', { class: 'none' }, 'Nenhuma ação registrada.')); as.forEach(x => app.append(linhaAc(D, x)));
+  const riscos = (C.riscos || []).filter(r => r.desc);
+  if (riscos.length) app.append(h('h3', { class: 'sec' }, 'Riscos'), h('ul', { class: 'reg' }, riscos.map(r => h('li', {}, [r.num, r.desc, r.acao].filter(Boolean).join(' · ')))));
   const docs = (C.docs || []).filter(d => d.doc);
   if (docs.length) app.append(h('h3', { class: 'sec' }, 'Documentos'), h('ul', { class: 'reg' }, docs.map(d => h('li', {}, [d.doc, d.fluxo, br(d.data)].filter(Boolean).join(' · ')))));
   if (prox.quando || prox.pauta) app.append(h('h3', { class: 'sec' }, 'Próxima reunião prevista nesta ata'), h('p', {}, prox.quando), h('p', { class: 'pre' }, prox.pauta));
 }
 
-function vDocumentos(D){
-  const junta = (campo, chave) => D.atas.flatMap(a => ((a.conteudo && a.conteudo[campo]) || []).filter(d => (d[chave] || '').trim()).map(d => ({ ...d, a })));
-  const docs = junta('docs', 'doc'), riscos = junta('riscos', 'desc');
-  const tabela = (cab, linhas) => h('table', { class: 'list' }, h('thead', {}, h('tr', {}, cab.map(t => h('th', {}, t)))), h('tbody', {}, linhas.map(l => h('tr', {}, l.map(c => h('td', {}, c))))));
-  app.append(h('h2', {}, 'Documentos e riscos'), h('p', { class: 'sub' }, 'O que foi apresentado, recebido ou entregue nas reuniões, e os riscos registrados.'),
-    h('h3', { class: 'sec' }, 'Documentos'), docs.length ? tabela(['Documento', 'De → Para', 'Data', 'Reunião'], docs.map(d => [d.doc, d.fluxo || '—', br(d.data) || '—', lnkAta(d.a)])) : h('p', { class: 'none' }, 'Nenhum documento registrado nas atas.'),
-    h('h3', { class: 'sec' }, 'Riscos'), riscos.length ? tabela(['Nº', 'Risco', 'Ação / responsável', 'Reunião'], riscos.map(r => [r.num || '—', r.desc, r.acao || '—', lnkAta(r.a)])) : h('p', { class: 'none' }, 'Nenhum risco registrado nas atas.'));
-}
-
-function vParticipantes(D){
-  const P = new Map();
-  D.atas.forEach(a => ((a.conteudo && a.conteudo.participantes) || []).filter(p => (p.nome || '').trim()).forEach(p => {
-    const k = norm(p.nome) + '|' + norm(p.org); if (!P.has(k)) P.set(k, { nome: p.nome, org: p.org || '', em: {} }); P.get(k).em[a.id] = !!p.presente; }));
-  app.append(h('h2', {}, 'Participantes'), h('p', { class: 'sub' }, 'Quem participou de cada reunião.'));
-  if (!P.size) { app.append(h('p', { class: 'empty' }, 'Nenhum participante registrado.')); return; }
-  const L = [...P.values()].sort((x, y) => x.org.localeCompare(y.org) || x.nome.localeCompare(y.nome));
-  app.append(h('div', { class: 'rola' }, h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Nome'), h('th', {}, 'Organização'), D.atas.map(a => h('th', {}, brc(a.data))))),
-    h('tbody', {}, L.map(p => h('tr', {}, h('td', {}, p.nome), h('td', {}, p.org), D.atas.map(a => h('td', {}, p.em[a.id] ? 'Presente' : p.em[a.id] === false ? 'Ausente' : '—'))))))));
-}
-
-/* ---------- Temas ---------- */
-function vTemas(D, key){
-  if (!D.atas.length) { semAtas(D); return; }
-  const T = D.temas.find(t => t.key === key) || D.temas[0];
-  if (!T) { app.append(h('h2', {}, 'Temas'), h('p', { class: 'empty' }, 'As atas ainda não têm itens de pauta.')); return; }
-  app.append(h('h2', {}, T.nome), h('p', { class: 'sub' }, 'Tratado em ' + T.atas.size + (T.atas.size === 1 ? ' reunião' : ' reuniões') + '.' + (D.pode ? ' Para juntar assuntos com nomes diferentes, use o campo “Tema” do item de pauta na ata.' : '')));
-  const cols = h('div', { class: 'cols' });
-  for (const a of D.atas) {
-    const its = T.porAta.get(a.id); if (!its) continue;
-    const col = h('div', {}, h('h3', {}, brc(a.data) + ' ', h('small', {}, a.rot)));
-    for (const it of its) {
-      if (its.length > 1 || norm(it.assunto) !== T.key) col.append(h('h4', {}, it.assunto || 'Sem assunto'));
-      const regs = (it.registros || []).map(r => (r.t || '').trim()).filter(Boolean);
-      if (regs.length) col.append(h('ul', {}, regs.map(t => h('li', {}, t))));
-      else col.append(h('p', { class: 'none' }, 'Sem registro de discussão.'));
-    }
-    cols.append(col);
-  }
-  if (cols.children.length) app.append(cols);
-  if (T.dec.length) { app.append(h('h3', { class: 'sec' }, 'Decisões')); T.dec.forEach(x => app.append(linhaDec(x))); }
-  if (T.ac.length) { app.append(h('h3', { class: 'sec' }, 'Ações')); T.ac.forEach(x => app.append(linhaAc(D, x))); }
-}
-
-function linhaDec(x){
-  return h('div', { class: 'dec' }, h('span', { class: 'id' }, x.id), h('div', {}, x.texto || '—', h('div', { class: 'chips' }, lnkTemas(x))),
-    h('div', { class: 'meta' }, lnkAta(x.ata), x.por ? h('div', {}, 'Decidido por: ' + x.por) : null, x.impacto ? h('div', {}, 'Impacto: ' + x.impacto) : null));
+function linhaDec(x, naReuniao){
+  return h('div', { class: 'dec' }, h('span', { class: 'id' }, x.id), h('div', {}, x.texto || '—'),
+    h('div', { class: 'meta' }, naReuniao ? null : lnkAta(x.ata), x.por ? h('div', {}, 'Decidido por: ' + x.por) : null, x.impacto ? h('div', {}, 'Impacto: ' + x.impacto) : null));
 }
 
 async function salvarAcomp(x, campos){
@@ -563,105 +462,97 @@ function linhaAc(D, x){
   const sel = h('select', { class: 'in' }, SITS.map(s => h('option', { value: s }, s)));
   sel.value = x.sit;
   sel.onchange = async () => { if (await salvarAcomp(x, { situacao: sel.value })) rota(); else sel.value = x.sit; };
-  const nota = h('input', { class: 'in', value: x.nota, placeholder: 'Anotação de acompanhamento' });
+  const nota = h('input', { class: 'in', value: x.nota, 'aria-label': 'Anotação interna da ' + x.id, placeholder: 'Anotação interna', hidden: !x.nota });
   nota.onchange = () => salvarAcomp(x, { nota: nota.value.trim() });
+  const anotar = D.pode && !x.nota ? h('button', { class: 'link', onclick: () => { nota.hidden = false; anotar.remove(); nota.focus(); } }, 'Anotar') : null;
   return h('div', { class: 'ac' + (FECHADA(x.sit) ? ' done' : '') },
     h('span', { class: 'id' }, x.id),
-    h('div', { class: 'd' }, h('div', { class: 'tx' }, x.texto || '—'), h('div', { class: 'chips' }, lnkAta(x.ata),
-      lnkTemas(x), x.etapa ? h('span', { class: 'meta' }, 'Etapa ' + x.etapa) : null),
-      D.pode ? nota : x.nota ? h('p', { class: 'meta' }, x.nota) : null),
+    h('div', { class: 'd' }, h('div', { class: 'tx' }, x.texto || '—'), D.pode ? [nota, anotar] : x.nota ? h('p', { class: 'meta' }, x.nota) : null),
     h('label', {}, 'Responsável', h('div', {}, x.resp || h('span', { class: 'tag' }, 'Sem responsável'))),
     h('label', {}, 'Prazo', h('div', {}, x.prazo ? (x.late ? h('span', { class: 'tag late' }, br(x.prazo) + ' · atrasada') : br(x.prazo)) : h('span', { class: 'tag' }, x.prazoTxt || 'Sem prazo'))),
     h('label', {}, 'Situação', D.pode ? sel : h('div', {}, h('span', { class: 'sit s' + SITS.indexOf(x.sit) }, x.sit))));
 }
 
-/* ---------- Ações ---------- */
-function vAcoes(D){
-  if (!D.atas.length) { semAtas(D); return; }
-  const F = U.f;
-  const resps = [...new Set(D.ac.flatMap(x => [...(x.enc.resp || []), x.enc.respOutro].filter(Boolean)))].sort();
-  const mk = (lbl, key, opts) => { const s = h('select', { class: 'in' }, opts.map(([v, t]) => h('option', { value: v }, t))); s.value = F[key]; s.onchange = () => { F[key] = s.value; rota(); }; return h('label', {}, lbl, s); };
-  const grp = h('select', { class: 'in' }, [['tema', 'Tema'], ['resp', 'Responsável'], ['ata', 'Reunião'], ['sit', 'Situação']].map(([v, t]) => h('option', { value: v }, t)));
-  grp.value = U.grp; grp.onchange = () => { U.grp = grp.value; rota(); };
-  const modo = h('button', { class: 'btn', onclick: () => { U.modo = U.modo === 'lista' ? 'quadro' : 'lista'; rota(); } }, U.modo === 'lista' ? 'Ver em quadro' : 'Ver em lista');
-  app.append(h('div', { class: 'head' }, h('div', {}, h('h2', {}, 'Ações'), h('p', { class: 'sub' }, D.cliente ? 'Ações (P-xx) de todas as reuniões, com a situação atual.' : 'Ações (P-xx) de todas as atas do projeto. Situação e anotações ficam no acompanhamento e não alteram a ata emitida.')), h('div', { class: 'acts' }, modo)));
-  app.append(h('div', { class: 'filt' },
-    mk('Reunião', 'ata', [['', 'Todas'], ...D.atas.map(a => [a.id, brc(a.data) + ' ' + a.rot])]),
-    mk('Responsável', 'resp', [['', 'Todos'], ...resps.map(r => [r, r])]),
-    mk('Situação', 'sit', [['abertas', 'Em aberto'], ['', 'Todas'], ['atrasadas', 'Atrasadas'], ['semprazo', 'Sem prazo'], ['semresp', 'Sem responsável'], ...SITS.map(s => [s, s])]),
-    mk('Tema', 'tema', [['', 'Todos'], ...D.temas.filter(t => t.ac.length).map(t => [t.key, t.nome])]),
-    h('label', {}, 'Agrupar por', grp)));
-  const L = D.ac.filter(x => (!F.ata || x.ata.id === F.ata) && (!F.tema || x.temas.some(T => T.key === F.tema))
-    && (!F.resp || [...(x.enc.resp || []), x.enc.respOutro].includes(F.resp))
-    && (F.sit === '' || (F.sit === 'abertas' && !FECHADA(x.sit)) || (F.sit === 'atrasadas' && x.late) || (F.sit === 'semprazo' && !x.prazo && !FECHADA(x.sit)) || (F.sit === 'semresp' && !x.resp && !FECHADA(x.sit)) || x.sit === F.sit));
-  if (!L.length) { app.append(h('p', { class: 'empty' }, 'Nenhuma ação com esses filtros.')); return; }
-  if (U.modo === 'quadro') {
-    const board = h('div', { class: 'board' });
-    for (const s of SITS.slice(0, 3)) {
-      const col = h('div', { class: 'col' }, h('h3', {}, s + ' (' + L.filter(x => x.sit === s).length + ')'));
-      if (D.pode) {
-        col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('over'); });
-        col.addEventListener('dragleave', () => col.classList.remove('over'));
-        col.addEventListener('drop', async (e) => { e.preventDefault(); col.classList.remove('over'); const x = L[+e.dataTransfer.getData('text/plain')]; if (x && x.sit !== s && await salvarAcomp(x, { situacao: s })) rota(); });
-      }
-      L.forEach((x, i) => { if (x.sit !== s) return;
-        col.append(h('div', { class: 'card', draggable: D.pode ? 'true' : null, ondragstart: (e) => e.dataTransfer.setData('text/plain', String(i)) },
-          h('b', { class: 'id' }, x.id + ' '), x.texto, h('div', { class: 'meta' }, (x.resp || 'Sem responsável') + ' · ' + (x.prazo ? br(x.prazo) : 'sem prazo') + ' · ' + x.ata.rot), x.late ? h('span', { class: 'tag late' }, 'Atrasada') : null));
-      });
-      board.append(col);
-    }
-    app.append(board); return;
+/* ---------- Próxima reunião: pauta ---------- */
+const PENDE = /\b(a|à|sujeit[ao]s? à) (confirmar|definir|validar|verificar|confirmação|validação)|; confirmar\b|\bavaliar\b/i;
+
+/* Sugestão: a pauta prevista na última ata e, por tema, o que ficou a confirmar e as ações em aberto. */
+function sugerirPauta(D){
+  const itens = [], novo = (assunto, linhas) => { const it = AT2B.novoItem(assunto, false); it.definir = linhas.join('\n'); itens.push(it); };
+  const frase = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const prevista = D.ultima ? String(D.ultima.conteudo.prox.pauta || '').split(/[\n;]/).map(t => t.trim().replace(/\.$/, '')).filter(Boolean) : [];
+  prevista.forEach(t => novo(frase(t), []));
+  for (const T of D.temas) {
+    const linhas = [], ultimas = [...T.porAta.values()].pop() || [];
+    ultimas.forEach(g => g.registros.forEach(r => r.t.split(/(?<=[.;])\s+/).filter(f => PENDE.test(f)).forEach(f => linhas.push(frase(f.trim().replace(/[.;]$/, ''))))));
+    T.ac.filter(x => x.tema === T && !FECHADA(x.sit)).forEach(x => {
+      const falta = [x.resp ? '' : 'responsável', x.prazo ? '' : 'prazo'].filter(Boolean).join(' e ');
+      linhas.push(x.id + ': ' + x.texto.replace(/\.$/, '') + (falta ? ' (definir ' + falta + ')' : ''));
+    });
+    if (!linhas.length) continue;
+    const igual = itens.find(it => norm(T.nome).includes(norm(it.assunto)));
+    if (igual) Object.assign(igual, { definir: linhas.join('\n'), tema: T.nome }); else novo(T.nome, linhas);
   }
-  const chave = { tema: x => x.tema.nome, resp: x => x.resp || 'Sem responsável', ata: x => brc(x.ata.data) + ' ' + x.ata.rot, sit: x => x.sit }[U.grp];
-  const grupos = new Map();
-  L.forEach(x => { const g = chave(x); if (!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(x); });
-  for (const [g, xs] of grupos) { app.append(h('h3', { class: 'grp' }, g + ' ', h('small', {}, '(' + xs.length + ')'))); xs.forEach(x => app.append(linhaAc(D, x))); }
+  return itens.length ? itens : [AT2B.novoItem('', false)];
 }
 
-/* ---------- Decisões ---------- */
-function vDecisoes(D){
-  if (!D.atas.length) { semAtas(D); return; }
-  app.append(h('h2', {}, 'Decisões'), h('p', { class: 'sub' }, D.dec.length + ' decisões registradas nas atas do projeto, da mais recente para a mais antiga.'));
-  if (!D.dec.length) { app.append(h('p', { class: 'empty' }, 'Nenhuma decisão registrada ainda.')); return; }
-  for (const a of [...D.atas].reverse()) {
-    const xs = D.dec.filter(x => x.ata === a); if (!xs.length) continue;
-    app.append(h('h3', { class: 'grp' }, brc(a.data) + ' · ' + a.rot + ' ', h('small', {}, a.titulo || '')));
-    xs.forEach(x => app.append(linhaDec(x)));
-  }
+function novaPauta(D){
+  const ult = D.atas[D.atas.length - 1], numero = AT2B.proximoNumero(D.p.codigo, D.atas.map(a => a.numero));
+  const C = ult && ult.conteudo && ult.conteudo.meta ? AT2B.derivarAta(ult.conteudo, numero, D.p.org.nome) : AT2B.ataVazia({ contrato: D.p.contrato || '', numero, org: D.p.org.nome });
+  const seq = AT2B.proximaNumeracao(D.atas.map(a => a.conteudo));
+  Object.assign(C.meta, { data: '', iniD: String(seq.d), iniP: String(seq.p) });
+  C.itens = sugerirPauta(D);
+  return C;
 }
 
-/* ---------- Próxima reunião ---------- */
+let pautaPendente = false;
+window.addEventListener('beforeunload', (e) => { if (pautaPendente) { e.preventDefault(); e.returnValue = ''; } });
+
 function vProxima(D){
-  if (!D.atas.length) { semAtas(D); return; }
-  const a = D.ultima, P = (a && a.conteudo.prox) || {};
-  app.append(h('h2', {}, 'Próxima reunião'), h('p', { class: 'sub' }, a ? 'Conforme a ' + a.rot + ' de ' + br(a.data) + '.' : ''));
-  const local = [P.presencial ? 'Presencial' : '', P.online ? 'Online' : ''].filter(Boolean).join(' e ');
-  app.append(h('dl', {}, h('dt', {}, 'Data e horário'), h('dd', {}, P.quando || 'A definir'), h('dt', {}, 'Local / meio'), h('dd', {}, local || 'A definir')));
-  const pauta = (P.pauta || '').split('\n').map(s => s.trim()).filter(Boolean);
-  app.append(h('h3', { class: 'sec' }, 'Pauta prevista'));
-  app.append(pauta.length ? h('ol', { class: 'it' }, pauta.map(s => h('li', {}, s))) : h('p', { class: 'none' }, 'Sem pauta prevista na última ata.'));
-  const ab = D.ac.filter(x => !FECHADA(x.sit)).sort((x, y) => (x.prazo || '9999').localeCompare(y.prazo || '9999'));
-  app.append(h('h3', { class: 'sec' }, 'Ações em aberto para acompanhar (' + ab.length + ')'));
-  if (!ab.length) app.append(h('p', { class: 'none' }, 'Nenhuma ação em aberto.'));
-  ab.forEach(x => app.append(linhaAc(D, x)));
-  if (D.pode) app.append(h('div', { class: 'row', style: 'margin-top:20px' }, h('button', { class: 'btn pri', onclick: (ev) => novaAta(D, ev.target) }, 'Abrir a ata da próxima reunião'),
-    h('span', { class: 'meta' }, 'A nova ata já vem com participantes e com a pauta prevista acima.')));
-}
+  const pronta = D.prox && ((D.prox.conteudo && D.prox.conteudo.itens) || []).some(it => (it.assunto || it.definir || '').trim());
+  // a sugestão só é gravada quando alguém mexe nela ou abre a ata
+  const C = D.rascunhoPauta || (D.rascunhoPauta = pronta ? D.prox.conteudo : novaPauta(D));
+  const estado = h('span', { class: 'meta', role: 'status' }, pronta ? '' : 'Pauta sugerida a partir das atas');
+  let t = null, fila = Promise.resolve(true);
+  const gravar = async () => {
+    const row = { conteudo: C, numero: C.meta.numero, data: C.meta.data || null, titulo: C.meta.titulo || null };
+    const q = D.prox ? sb.from('ata_atas').update(row).eq('id', D.prox.id).eq('updated_at', D.prox.updated_at) : sb.from('ata_atas').insert({ projeto_id: D.p.id, ...row });
+    const { data, error } = await q.select('id,updated_at');
+    if (error) { estado.textContent = 'Não foi possível salvar: ' + error.message; return false; }
+    if (!data || !data.length) { pautaPendente = false; alert('Outra pessoa alterou esta pauta. Vou carregar a versão mais nova.'); cacheProj = null; rota(); return false; }
+    D.prox = { ...(D.prox || { status: 'rascunho' }), ...row, ...data[0] };
+    if (!t) { pautaPendente = false; estado.textContent = 'Salvo'; }
+    return true;
+  };
+  const salvarJa = () => { clearTimeout(t); t = null; return (fila = fila.then(gravar, gravar)); };
+  const mudou = () => { pautaPendente = true; estado.textContent = 'Salvando…'; clearTimeout(t); t = setTimeout(salvarJa, 600); };
 
-/* ---------- Atas ---------- */
-async function vAtas(D){
-  app.append(h('div', { class: 'head' }, h('div', {}, h('h2', {}, 'Atas'), h('p', { class: 'sub' }, D.p.codigo + (D.p.contrato ? ' · ' + D.p.contrato : ''))),
-    D.pode ? h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: () => importar(D) }, 'Importar ata (.json)'), h('button', { class: 'btn pri', onclick: (ev) => novaAta(D, ev.target) }, '+ Nova ata')) : null));
-  if (!D.atas.length) { app.append(h('p', { class: 'empty' }, D.pode ? 'Nenhuma ata ainda. Crie a primeira ou importe um arquivo .json exportado do painel antigo.' : 'Nenhuma ata ainda.')); return; }
-  const pf = await perfis([...new Set(D.atas.map(a => a.updated_by).filter(Boolean))]);
-  const tb = h('tbody');
-  [...D.atas].reverse().forEach(a => {
-    const quem = a.updated_by && pf[a.updated_by] ? (pf[a.updated_by].nome || pf[a.updated_by].email) : '';
-    const nD = D.dec.filter(x => x.ata === a).length, nP = D.ac.filter(x => x.ata === a).length;
-    tb.append(h('tr', { class: 'click', onclick: () => abrirAta(a) }, h('td', {}, h('b', {}, a.numero)), h('td', {}, a.titulo || '—'), h('td', {}, br(a.data)),
-      h('td', {}, nD + ' D · ' + nP + ' P'), h('td', {}, h('span', { class: 'st ' + a.status }, STATUS[a.status])), h('td', { class: 'meta' }, quando(a.updated_at) + (quem ? ' · ' + quem : ''))));
-  });
-  app.append(h('table', { class: 'list' }, h('thead', {}, h('tr', {}, ['Número', 'Assunto', 'Data', 'Registros', 'Situação', 'Última alteração'].map(t => h('th', {}, t)))), tb));
+  const data = h('input', { class: 'in', type: 'date', value: C.meta.data || '', disabled: !D.pode });
+  data.onchange = () => { C.meta.data = data.value; mudou(); };
+  const abrir = h('button', { class: 'btn pri', onclick: async () => { abrir.disabled = true; if (await salvarJa()) location.href = 'ata.html?id=' + D.prox.id; else abrir.disabled = false; } }, 'Abrir ata da reunião');
+  app.append(h('div', { class: 'head' }, h('div', {}, h('h2', {}, 'Próxima reunião'), h('p', { class: 'sub' }, 'O que precisa ser definido. Edite, tire ou acrescente itens. Tudo vai pronto para a ata.')),
+    h('div', { class: 'acts' }, estado, h('label', { class: 'dt' }, 'Data', data), D.pode ? abrir : null)));
+
+  const lista = h('ol', { class: 'pauta' });
+  const desenhar = (foco) => {
+    lista.innerHTML = '';
+    C.itens.forEach((it, i) => {
+      const assunto = h('input', { class: 'in as', value: it.assunto || '', placeholder: 'Assunto', 'aria-label': 'Assunto do item ' + (i + 1), disabled: !D.pode });
+      assunto.oninput = () => { it.assunto = assunto.value; mudou(); };
+      const def = h('textarea', { class: 'in def', rows: Math.max(1, String(it.definir || '').split('\n').length), value: it.definir || '', placeholder: 'O que precisa ser definido (um ponto por linha)', 'aria-label': 'O que definir no item ' + (i + 1), disabled: !D.pode });
+      def.oninput = () => { it.definir = def.value; mudou(); };
+      const mover = (d) => { C.itens.splice(i, 1); C.itens.splice(i + d, 0, it); mudou(); desenhar(); };
+      lista.append(h('li', {}, h('span', { class: 'n' }, String(i + 1)), h('div', { class: 'c' }, assunto, def),
+        D.pode ? h('div', { class: 'bts' },
+          h('button', { class: 'btn sm', title: 'Subir', 'aria-label': 'Subir item ' + (i + 1), disabled: i === 0, onclick: () => mover(-1) }, '↑'),
+          h('button', { class: 'btn sm', title: 'Descer', 'aria-label': 'Descer item ' + (i + 1), disabled: i === C.itens.length - 1, onclick: () => mover(1) }, '↓'),
+          h('button', { class: 'btn sm', title: 'Remover', 'aria-label': 'Remover item ' + (i + 1), onclick: () => { if ((it.assunto || it.definir) && !confirm('Remover “' + (it.assunto || 'este item') + '” da pauta?')) return; C.itens.splice(i, 1); mudou(); desenhar(); } }, '✕')) : null));
+      if (foco === i) assunto.focus();
+    });
+  };
+  desenhar();
+  app.append(lista);
+  if (D.pode) app.append(h('button', { class: 'btn', onclick: () => { C.itens.push(AT2B.novoItem('', false)); desenhar(C.itens.length - 1); } }, '+ Novo item'));
 }
 
 function importar(D){
@@ -686,13 +577,13 @@ function importar(D){
 function vBusca(D){
   const q = norm(U.q), R = [];
   const hit = (s) => norm(s).includes(q);
-  for (const T of D.temas) {
-    if (hit(T.nome)) R.push({ t: 'Tema', txt: T.nome, go: hrefTema(T) });
-    for (const [aid, its] of T.porAta) { const a = D.atas.find(x => x.id === aid);
-      for (const it of its) for (const r of it.registros || []) if (hit(r.t)) R.push({ t: 'Discussão · ' + T.nome, txt: r.t, a, go: hrefTema(T) }); }
+  const ir = (a) => base() + '/reunioes/' + a.id;
+  for (const a of D.atas) for (const it of (a.conteudo && a.conteudo.itens) || []) {
+    if (hit(it.assunto)) R.push({ t: 'Pauta', txt: it.assunto, a, go: ir(a) });
+    for (const r of it.registros || []) if (hit(r.t)) R.push({ t: 'Discussão · ' + (it.assunto || ''), txt: r.t, a, go: ir(a) });
   }
-  D.dec.forEach(x => { if (hit(x.texto) || hit(x.por)) R.push({ t: x.id + ' · Decisão', txt: x.texto, a: x.ata, go: hrefTema(x.tema) }); });
-  D.ac.forEach(x => { if (hit(x.texto) || hit(x.resp) || hit(x.nota)) R.push({ t: x.id + ' · Ação · ' + x.sit, txt: x.texto, a: x.ata, go: hrefTema(x.tema) }); });
+  D.dec.forEach(x => { if (hit(x.texto) || hit(x.por)) R.push({ t: x.id + ' · Decisão', txt: x.texto, a: x.ata, go: ir(x.ata) }); });
+  D.ac.forEach(x => { if (hit(x.texto) || hit(x.resp) || hit(x.nota)) R.push({ t: x.id + ' · Ação · ' + x.sit, txt: x.texto, a: x.ata, go: ir(x.ata) }); });
   const mark = (s) => { const i = norm(s).indexOf(q); if (i < 0) return esc(s); return esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length)); };
   app.append(h('h2', {}, R.length + (R.length === 1 ? ' resultado' : ' resultados') + ' para “' + U.q.trim() + '”'));
   R.slice(0, 300).forEach(r => app.append(h('div', { class: 'dec', style: 'grid-template-columns:minmax(0,1fr) 200px' },
@@ -700,16 +591,11 @@ function vBusca(D){
     h('div', { class: 'meta' }, r.a ? lnkAta(r.a) : ''))));
 }
 
-/* ---------- Pessoas / Dados do projeto ---------- */
-async function vPessoas(D){
-  app.append(h('h2', {}, 'Pessoas do projeto'), h('p', { class: 'sub' }, 'A equipe da ' + D.p.org.nome + ' já tem acesso a todos os projetos dela. ', h('a', { href: '#/org/' + D.p.org_id + '/pessoas' }, 'Gerenciar equipe da empresa'), '.'));
-  const pan = h('section', { class: 'panel' }); app.append(pan);
-  await blocoPessoas(pan, { projeto: D.p, admin: true });
-}
+/* ---------- Configurar projeto ---------- */
 function vConfig(D){
   const P = D.p;
   const codigo = h('input', { class: 'in', value: P.codigo }), nome = h('input', { class: 'in', value: P.nome }), contrato = h('input', { class: 'in', value: P.contrato || '' });
-  app.append(h('h2', {}, 'Dados do projeto'), h('section', { class: 'panel' },
+  app.append(h('h2', {}, 'Configurar projeto'), h('section', { class: 'panel' },
     h('div', { class: 'row' }, h('label', { class: 'f' }, 'Código (numeração das atas)', codigo), h('label', { class: 'f' }, 'Nome', nome)),
     h('div', { class: 'row', style: 'margin-top:10px' }, h('label', { class: 'f' }, 'Contrato (topo das novas atas)', contrato)),
     h('div', { class: 'row end', style: 'margin-top:14px' },
@@ -721,6 +607,8 @@ function vConfig(D){
         const { error } = await sb.from('ata_projetos').update({ codigo: codigo.value.trim(), nome: nome.value.trim(), contrato: contrato.value.trim() || null }).eq('id', P.id);
         if (error) alert(error.message); else { cacheProj = null; say('Projeto salvo'); rota(); }
       } }, 'Salvar'))));
+  if (D.papelOrg === 'admin') { const pan = h('section', { class: 'panel' }); app.append(pan); blocoPessoas(pan, { projeto: P, admin: true }).catch(e => pan.append(erro(e))); }
+  app.append(h('button', { class: 'btn', onclick: () => importar(D) }, 'Importar ata do painel antigo (.json)'));
 }
 
 /* ================= EMPRESA ================= */
