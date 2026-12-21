@@ -58,6 +58,7 @@ function telaLogin(modo, aviso){
   const root = $('#auth'); root.innerHTML = ''; root.hidden = false;
   const p = h('div', { class: 'panel' });
   root.append(h('div', { class: 'auth' }, p));
+  p.append(h('span', { class: 'marca', role: 'img', 'aria-label': 'Pentágono Engenharia' }));
   p.append(h('span', { class: 'logo' }, 'Sistema de Gestão de Atas'));
   const tit = { entrar: 'Entre com seu e-mail e senha', criar: 'Primeiro acesso: crie sua senha (precisa de convite)', link: 'Receba um link de acesso por e-mail', senha: 'Recuperar senha', nova: 'Defina sua nova senha' };
   p.append(h('p', { class: 'sub' }, tit[modo]));
@@ -163,6 +164,8 @@ function ferramentas(extra){
   const t = $('#tools'); t.innerHTML = '';
   (extra || []).forEach(b => t.append(b));
   t.append(h('button', { class: 'btn', onclick: imprimir }, 'Imprimir'));
+  const rotulo = () => TEMA.atual() === 'escuro' ? 'Tema claro' : 'Tema escuro';
+  t.append(h('button', { class: 'btn ghost', onclick: e => { TEMA.trocar(); e.target.textContent = rotulo(); } }, rotulo()));
   t.append(h('div', { class: 'row' }, h('span', { class: 'who' }, user.email), h('button', { class: 'btn ghost', onclick: async () => { if (!(await fecharAta())) return; await sb.auth.signOut(); location.hash = ''; telaLogin('entrar'); } }, 'Sair')));
 }
 function topo(nums, busca){

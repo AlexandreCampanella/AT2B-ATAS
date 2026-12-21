@@ -1,0 +1,25 @@
+/* Identidade Pentágono: laranja e grafite, tirados do timbrado.
+   Usado pelo painel (index.html) e pela ata (ata.html).
+   O tema escuro vale só na tela: a impressão sai sempre clara. */
+:root{
+  color-scheme:light;
+  --pri:#E58C1F; --pri2:#F2A443; --sobre:#1F2022;
+  --dark:#35373A; --deep:#6A3B00; --link:#985100; --tint:#FDF0DC;
+  --ink:#232426; --mut:#606265; --line:#DADBDC; --borda:#B4B6B8;
+  --fundo:#fff; --card:#fff; --soft:#F3F3F4; --alt:#FEF8EF; --marca:#FFDCA8;
+  --ok:#256B42; --okbg:#E2F1E8; --okln:#BFE0CB; --bad:#B3261E; --badbg:#FDECEA;
+  --side:#2B2D30; --side2:#3B3E42; --sideln:#4D5054; --sidetx:#D3D4D5;
+  --logo:url(../assets/logo-pentagono.svg);
+}
+@media screen{:root[data-tema=escuro]{
+  color-scheme:dark;
+  --pri2:#F2A443;
+  --dark:#F1F1F2; --deep:#F8CE94; --link:#F2A443; --tint:#3D2E18;
+  --ink:#E6E7E8; --mut:#A9ACAF; --line:#3D4043; --borda:#5C6064;
+  --fundo:#1B1C1E; --card:#242628; --soft:#2A2C2F; --alt:#2A2620; --marca:#6B4510;
+  --ok:#86D3A4; --okbg:#1D3A29; --okln:#2F5B41; --bad:#FF9A91; --badbg:#45211E;
+  --side:#121315; --side2:#292B2E; --sideln:#3A3D40;
+  --logo:url(../assets/logo-pentagono-claro.svg);
+}}
+.marca{display:block;aspect-ratio:481/104;background:var(--logo) center/contain no-repeat}
+aside .marca{background-image:url(../assets/logo-pentagono-claro.svg)}

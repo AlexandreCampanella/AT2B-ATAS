@@ -13,6 +13,7 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 |---|---|
 | `index.html` + `js/app.js` | Login, empresas, projetos e o painel do projeto: visão geral, reuniões, pauta da próxima reunião, busca e configuração |
 | `ata.html` + `js/ata.js` | O painel da ata (mesmas 10 seções e impressão em PDF), salvando na nuvem |
+| `css/tema.css` + `js/tema.js` | Cores e logo da Pentágono, nos temas claro e escuro (a impressão sai sempre clara) |
 | `js/comum.js` | Cliente Supabase e modelo de ata (em branco / a partir da anterior) |
 | `js/config.js` | URL do projeto Supabase e chave publicável |
 | `supabase/migrations/001_at2batas.sql` | Tabelas `ata_*`, regras de acesso (RLS), bucket `ata-timbrados` |
