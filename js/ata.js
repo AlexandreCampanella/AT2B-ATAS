@@ -6,7 +6,7 @@ const falha = (t) => { boot.innerHTML = ''; boot.append(t, document.createElemen
 const sb = AT2B.sb;
 
 const session = await AT2B.sessao();
-if (!session) { location.replace('index.html?volta=' + encodeURIComponent(location.pathname.split('/').pop() + location.search)); return; }
+if (!session) { location.replace('index.html?volta=' + encodeURIComponent('ata.html' + location.search)); return; }
 
 const id = new URLSearchParams(location.search).get('id');
 if (!id) { falha('Ata não informada.'); return; }
