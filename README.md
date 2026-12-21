@@ -20,7 +20,8 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 | `supabase/migrations/002_admin_convites_acompanhamento.sql` | Administradores do sistema, cadastro só por convite, acompanhamento das ações |
 | `supabase/migrations/003_projetos_leitura_ao_criar.sql` | Corrige a regra de leitura que impedia criar projetos |
 | `supabase/migrations/004_visao_do_cliente.sql` | Papel *cliente*: só atas emitidas ou aprovadas do projeto dele, sem anotações internas |
-| `supabase/migrations/005_gestao_de_atividades.sql` | Prioridade, datas e responsável das ações, e a tabela de atividades avulsas (o cliente não vê) |
+| `supabase/migrations/005_gestao_de_atividades.sql` | Prioridade, datas e responsável das ações, e a tabela de atividades avulsas |
+| `supabase/migrations/006_atividades_para_o_cliente.sql` | Linha do tempo para o cliente, só consulta, sem anotação interna nem prioridade |
 | `assets/timbrado-pentagono.jpg` | Timbrado da Pentágono, para enviar na tela da empresa |
 
 ## Modelo de acesso

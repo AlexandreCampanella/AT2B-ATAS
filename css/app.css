@@ -176,11 +176,11 @@ aside .btn:not(.pri){background:none;border-color:var(--sideln);color:#fff}aside
 
 /* ===== gestão de atividades ===== */
 .barra{display:flex;flex-wrap:wrap;gap:10px;align-items:end;border-bottom:1px solid var(--line);margin:16px 0 18px;padding-bottom:0}
-.barra .tabs2{border:0;margin:0 auto -1px 0}.barra .in{width:auto;max-width:100%;margin-bottom:8px}
+.barra .sec{margin:0 auto 14px 0}.barra .tabs2{border:0;margin:0 auto -1px 0}.barra .in{width:auto;max-width:100%;margin-bottom:8px}
 .board.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .col h3 small{font-weight:400;color:var(--mut)}
 .card .tx,.gantt .tx{border:0;background:none;padding:0;text-align:left;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
-.card:hover,.card:focus-within{border-color:var(--pri)}.gantt .tx:hover{text-decoration:underline;text-underline-offset:3px}
+.card:hover,.card:focus-within{border-color:var(--pri)}.gantt button.tx:hover{text-decoration:underline;text-underline-offset:3px}
 .canc{margin-top:16px}.canc summary{cursor:pointer;color:var(--mut);margin-bottom:8px}.canc .card{max-width:520px}
 .gl{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:4px 20px;border-top:1px solid var(--line);align-items:stretch}
 .gl>:first-child{padding:8px 0}
