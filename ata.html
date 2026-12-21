@@ -189,6 +189,7 @@ textarea.in{resize:none;overflow:hidden;min-height:38px;line-height:1.4;field-si
 <style>
 .back{text-decoration:none;font-size:18px;padding:6px 10px}
 #selStatus{padding:6px 8px}
+.definir{padding:4px 14px 12px 52px}.definir b{font-size:13px;color:var(--muted)}
 .tema-row{display:flex;align-items:center;gap:8px;padding:0 14px 8px 52px;font-size:13px;color:var(--muted)}.tema-row .in{max-width:420px}
 body.ro .menu-list [data-act=import],body.ro .menu-list [data-act=blank],body.ro .menu-list [data-act=next],body.ro #btnLive{display:none}
 #boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--muted);z-index:99;font-size:15px;padding:20px;text-align:center}
@@ -499,7 +500,8 @@ function itemCard(it,i,map){
     h('button',{class:'btn sm dashed',onclick:()=>{const n=newEnc('P');it.encs.push(n);pendingFocus=n.id;rerender()}},'+ Ação (com prazo)')));
 
   const temaRow=h('div',{class:'tema-row'},h('span',{},'Tema'),inp(it,'tema',{sm:true,list:'dlTemas',ph:'Agrupa este assunto no painel do projeto (ex.: Pavilhão 03)'}));
-  return h('article',{class:'item'+(it.adicional?' extra':''),id:'it-'+it.id},head,temaRow,h('div',{class:'ibody'},disc,dec));
+  return h('article',{class:'item'+(it.adicional?' extra':''),id:'it-'+it.id},head,temaRow,
+    it.definir?h('div',{class:'definir'},h('b',{},'A definir'),inp(it,'definir',{area:true})):null,h('div',{class:'ibody'},disc,dec));
 }
 /* Só aparece em quem já tem temas próprios (atas importadas em que um item da pauta cobre vários temas). */
 function temasProprios(x){
