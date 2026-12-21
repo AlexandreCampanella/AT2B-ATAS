@@ -50,9 +50,24 @@ function derivarAta(old, numero, org){
   return N;
 }
 
+/* Numeração D-xx / P-xx: cada ata pode começar de um número (meta.iniD, meta.iniP) para seguir a sequência do contrato. */
+function inicioNumeracao(C){
+  const M = (C && C.meta) || {};
+  return { d: Math.max(1, parseInt(M.iniD, 10) || 1), p: Math.max(1, parseInt(M.iniP, 10) || 1) };
+}
+function proximaNumeracao(conteudos){
+  const r = { d: 1, p: 1 };
+  for (const C of conteudos) {
+    const ini = inicioNumeracao(C), encs = ((C && C.itens) || []).flatMap(it => it.encs || []);
+    const nD = encs.filter(e => e.tipo === 'D').length;
+    r.d = Math.max(r.d, ini.d + nD); r.p = Math.max(r.p, ini.p + encs.length - nD);
+  }
+  return r;
+}
+
 function proximoNumero(codigo, numeros){
   let max = 0;
-  for (const n of numeros || []) { const m = /(\d+)\s*$/.exec(n || ''); if (m && (!codigo || n.startsWith(codigo))) max = Math.max(max, +m[1]); }
+  for (const n of numeros || []) { const m = /(\d+)\s*$/.exec(n || ''); if (m) max = Math.max(max, +m[1]); }
   return (codigo ? codigo + '-AT-' : 'AT-') + pad(max + 1, 3);
 }
 
@@ -66,6 +81,8 @@ async function criarAta(projeto, org, base){
   else if (lista && lista.length && lista[0].conteudo && lista[0].conteudo.meta) conteudo = derivarAta(lista[0].conteudo, numero, org.nome);
   else conteudo = ataVazia({ contrato: projeto.contrato || '', numero, org: org.nome });
   if (!conteudo.meta.contrato) conteudo.meta.contrato = projeto.contrato || '';
+  const seq = proximaNumeracao((lista || []).map(a => a.conteudo));
+  conteudo.meta.iniD = String(seq.d); conteudo.meta.iniP = String(seq.p);
   const { data, error } = await sb.from('ata_atas').insert({ projeto_id: projeto.id, numero, titulo: '', data: conteudo.meta.data || null, conteudo }).select('id').single();
   if (error) throw error;
   return data.id;
@@ -84,5 +101,5 @@ async function sessao(){
   return session;
 }
 
-window.AT2B = { sb, uid, hoje, novoItem, notaPadrao, ataVazia, derivarAta, proximoNumero, criarAta, timbradoDataURL, sessao };
+window.AT2B = { sb, uid, hoje, novoItem, notaPadrao, ataVazia, derivarAta, proximoNumero, inicioNumeracao, proximaNumeracao, criarAta, timbradoDataURL, sessao };
 })();
