@@ -116,7 +116,18 @@ function telaLogin(modo, aviso){
 }
 
 let recuperando = /type=recovery/.test(location.hash);
-sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') { recuperando = true; telaLogin('nova'); } });
+sb.auth.onAuthStateChange((ev, s) => {
+  if (ev === 'PASSWORD_RECOVERY') { recuperando = true; telaLogin('nova'); }
+  // outra aba deste navegador entrou com outra conta: recomeça com ela, em vez de misturar as duas
+  else if (user && s && s.user.id !== user.id) location.reload();
+});
+/* O acesso venceu ou a pessoa saiu em outra aba: volta ao login em vez de mostrar erro do banco. */
+async function semSessao(){
+  if (await AT2B.sessao()) return false;
+  user = null; cacheProj = null; shell.classList.remove('naata', 'aberto');
+  telaLogin('entrar', msg('info', 'Seu acesso expirou. Entre de novo para continuar.'));
+  return true;
+}
 
 async function iniciar(){
   if (/SEU-PROJETO/.test((window.AT2B_CONFIG || {}).url || '')) { telaLogin('entrar', msg('info', 'Sistema em configuração: o banco de dados ainda não foi ligado. Volte em breve.')); return; }
@@ -167,7 +178,7 @@ function ferramentas(extra){
   t.append(h('button', { class: 'btn', onclick: imprimir }, 'Imprimir'));
   const rotulo = () => TEMA.atual() === 'escuro' ? 'Tema claro' : 'Tema escuro';
   t.append(h('button', { class: 'btn ghost', onclick: e => { TEMA.trocar(); e.target.textContent = rotulo(); } }, rotulo()));
-  t.append(h('div', { class: 'row' }, h('span', { class: 'who' }, user.email), h('button', { class: 'btn ghost', onclick: async () => { if (!(await fecharAta())) return; await sb.auth.signOut(); location.hash = ''; telaLogin('entrar'); } }, 'Sair')));
+  t.append(h('div', { class: 'row' }, h('span', { class: 'who' }, user.email), h('button', { class: 'btn ghost', onclick: async () => { if (!(await fecharAta())) return; user = null; await sb.auth.signOut(); location.hash = ''; telaLogin('entrar'); } }, 'Sair')));
 }
 function topo(nums, busca){
   $('#volta').hidden = true;
@@ -211,7 +222,7 @@ async function rota(){
     if ((p[0] === 'p' || p[0] === 'c') && p[1]) await telaProjeto(p[1], p[2], p[3], p[0] === 'c');
     else if (p[0] === 'org' && p[1]) { cacheProj = null; await telaOrg(p[1], p[2] || 'projetos'); }
     else { cacheProj = null; await telaInicio(); }
-  } catch (e) { app.innerHTML = ''; app.append(erro(e)); }
+  } catch (e) { if (await semSessao()) return; app.innerHTML = ''; app.append(erro(e)); }
 }
 
 async function carregarOrgs(){
