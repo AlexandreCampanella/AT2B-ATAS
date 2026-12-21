@@ -162,10 +162,11 @@ function menu(itens, ctx){
 function ferramentas(extra){
   const t = $('#tools'); t.innerHTML = '';
   (extra || []).forEach(b => t.append(b));
-  t.append(h('button', { class: 'btn', onclick: () => window.print() }, 'Imprimir'));
-  t.append(h('div', { class: 'row' }, h('span', { class: 'who' }, user.email), h('button', { class: 'btn ghost', onclick: async () => { await sb.auth.signOut(); location.hash = ''; telaLogin('entrar'); } }, 'Sair')));
+  t.append(h('button', { class: 'btn', onclick: imprimir }, 'Imprimir'));
+  t.append(h('div', { class: 'row' }, h('span', { class: 'who' }, user.email), h('button', { class: 'btn ghost', onclick: async () => { if (!(await fecharAta())) return; await sb.auth.signOut(); location.hash = ''; telaLogin('entrar'); } }, 'Sair')));
 }
 function topo(nums, busca){
+  $('#volta').hidden = true;
   const n = $('#nums'); n.innerHTML = '';
   (nums || []).forEach(x => n.append(h('button', { onclick: x.fn, title: x.title || '' }, h('b', {}, String(x.n)), h('span', {}, x.t))));
   const q = $('#q'); q.hidden = !busca;
@@ -177,7 +178,30 @@ window.addEventListener('hashchange', () => { if (user) rota(); });
 const base = () => (cacheProj.previa ? '#/c/' : '#/p/') + cacheProj.id; // #/c/ = equipe vendo como cliente
 let cacheProj = null; // { id, dados } para não recarregar a cada clique dentro do projeto
 
+/* A ata abre num quadro dentro do painel, para o menu continuar na tela. */
+let quadro = null; // { el, hash }
+let fechando = null;
+function imprimir(){ if (quadro && quadro.el.contentWindow.AT2B_IMPRIMIR) quadro.el.contentWindow.AT2B_IMPRIMIR(); else window.print(); }
+window.addEventListener('keydown', (e) => { if (quadro && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); imprimir(); } });
+/* Salva o que falta antes de sair da ata. Devolve false se a pessoa preferir ficar nela. */
+function fecharAta(){
+  if (!quadro) return Promise.resolve(true);
+  return fechando || (fechando = (async () => {
+    const sair = quadro.el.contentWindow && quadro.el.contentWindow.AT2B_SAIR;
+    if (sair && !(await sair()) && !confirm('As últimas alterações da ata não chegaram à nuvem. Elas ficam guardadas neste navegador.\n\nSair da ata mesmo assim?')) { history.replaceState(null, '', quadro.hash); return false; }
+    quadro.el.remove(); quadro = null; cacheProj = null; shell.classList.remove('naata');
+    return true;
+  })().finally(() => { fechando = null; }));
+}
+function mostrarAta(D, id){
+  const el = h('iframe', { class: 'quadro', src: 'ata.html?id=' + encodeURIComponent(id) + (cacheProj.previa ? '&previa=1' : ''), title: 'Ata da reunião' });
+  const volta = $('#volta'); volta.hidden = false; volta.onclick = () => { location.hash = cacheProj ? base() + '/reunioes/' + id : '#/'; };
+  quadro = { el, hash: location.hash };
+  shell.classList.add('naata'); app.append(el);
+}
+
 async function rota(){
+  if (!(await fecharAta())) return;
   const p = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   try {
     if ((p[0] === 'p' || p[0] === 'c') && p[1]) await telaProjeto(p[1], p[2], p[3], p[0] === 'c');
@@ -339,14 +363,18 @@ async function telaProjeto(id, view, arg, previa){
   const D = cacheProj.d, P = D.p;
   const b = base(), recentes = [...D.atas].reverse();
   view = view || 'geral';
+  if (view === 'reunioes' && D.prox && arg === D.prox.id) view = 'proxima'; // voltou da ata sem registrar nada
+  const naAta = view === 'ata' && !!arg;
+  const grupo = !naAta ? view : D.prox && D.prox.id === arg ? 'proxima' : 'reunioes';
   if (view === 'reunioes' && !arg && recentes.length) arg = recentes[0].id;
-  const on = (v) => !U.q && view === v;
+  const on = (v) => !U.q && grupo === v;
   menu([
     { t: 'Visão geral', ic: 'casa', on: on('geral'), href: b + '/geral' },
     { t: 'Reuniões', ic: 'atas', n: D.atas.length, on: on('reunioes'), href: b + '/reunioes', sub: on('reunioes') ? recentes.map(a => ({ t: (brc(a.data) || 'Sem data') + ' · ' + a.rot, on: a.id === arg, href: b + '/reunioes/' + a.id })) : null },
     ...(D.cliente ? [] : [{ t: 'Próxima reunião', ic: 'proxima', on: on('proxima'), href: b + '/proxima' }]),
     '-', { t: 'Todos os projetos', ic: 'empresa', href: '#/' }
   ], P.nome);
+  if (naAta) { ferramentas([]); topo([]); app.innerHTML = ''; mostrarAta(D, arg); return; }
   ferramentas(D.pode ? [h('button', { class: 'btn', onclick: () => { location.hash = '#/c/' + id; } }, 'Ver como cliente')] : []);
   topo([], buscaProjeto(D));
   cabecalhoImpressao(D);
@@ -415,6 +443,37 @@ function ehDoCliente(D, x){
   return [...(x.enc.resp || []), ...String(x.enc.respOutro || '').split('/')].map(norm).some(r => r === c || pessoas.includes(r));
 }
 
+/* Excluir ata: só administradores da empresa (regra ata_atas_del no banco), digitando o texto mostrado. */
+function botaoExcluir(D, a){
+  return D.pode && D.papelOrg === 'admin' ? h('button', { class: 'btn danger', onclick: () => excluirAta(a) }, 'Excluir ata') : null;
+}
+function excluirAta(a){
+  const frase = 'EXCLUIR ' + a.numero;
+  const campo = h('input', { class: 'in', type: 'text', autocomplete: 'off', spellcheck: 'false', 'aria-labelledby': 'exTexto' });
+  const ok = h('button', { class: 'btn perigo', type: 'submit', disabled: true }, 'Excluir para sempre');
+  const out = h('div', { role: 'alert' });
+  const dlg = h('dialog', { class: 'confirma', 'aria-labelledby': 'exTitulo' }, h('form', {},
+    h('h2', { id: 'exTitulo' }, 'Excluir a ata ' + a.numero + '?'),
+    h('p', {}, 'A discussão, as decisões, as ações e as anotações desta ata serão apagadas para todos' + (a.status === 'rascunho' ? '' : ', inclusive para o cliente') + '. Não dá para desfazer.'),
+    h('p', { id: 'exTexto' }, 'Para confirmar, digite o texto igual a este:', h('b', { class: 'frase' }, frase)),
+    campo, out,
+    h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: () => dlg.close() }, 'Cancelar'), ok)));
+  campo.oninput = () => { ok.disabled = campo.value.trim() !== frase; };
+  dlg.querySelector('form').onsubmit = async (ev) => {
+    ev.preventDefault();
+    if (campo.value.trim() !== frase) return;
+    ok.disabled = true; out.innerHTML = '';
+    const { data, error } = await sb.from('ata_atas').delete().eq('id', a.id).select('id');
+    if (error || !data || !data.length) { out.append(msg('err', 'Não foi possível excluir: ' + (error ? error.message : 'você não tem permissão ou a ata já foi excluída.'))); ok.disabled = false; return; }
+    localStorage.removeItem('at2batas.bkp.' + a.id);
+    dlg.close(); say('Ata ' + a.numero + ' excluída');
+    const destino = base() + '/geral'; cacheProj = null;
+    if (location.hash === destino) rota(); else location.hash = destino;
+  };
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg); dlg.showModal(); campo.focus();
+}
+
 /* Uma reunião inteira: identificação, participantes, discussão, decisões, ações, documentos e próxima. */
 function vReuniao(D, id){
   if (!D.atas.length) { app.append(h('h2', {}, 'Reuniões'), h('p', { class: 'empty' }, 'Nenhuma reunião registrada ainda.')); return; }
@@ -422,7 +481,7 @@ function vReuniao(D, id){
   if (!a) { app.append(msg('err', 'Reunião não encontrada ou ainda não emitida.')); return; }
   const C = a.conteudo || {}, M = C.meta || {}, prox = C.prox || {};
   app.append(h('div', { class: 'head' }, h('div', {}, h('h2', {}, (br(a.data) || 'Sem data') + ' · ' + (a.titulo || 'Reunião')), h('p', { class: 'sub' }, a.numero + ' ', h('span', { class: 'st ' + a.status }, STATUS[a.status]))),
-    h('div', { class: 'acts' }, h('a', { class: 'btn pri', href: 'ata.html?id=' + a.id + (cacheProj.previa ? '&previa=1' : '') }, D.pode ? 'Abrir ata' : 'Abrir ata para imprimir'))));
+    h('div', { class: 'acts' }, botaoExcluir(D, a), h('a', { class: 'btn pri', href: base() + '/ata/' + a.id }, D.pode ? 'Abrir ata' : 'Abrir ata para imprimir'))));
   const dl = h('dl', {}), campo = (t, v) => { if (v) dl.append(h('dt', {}, t), h('dd', {}, v)); };
   campo('Horário', horaDe(M)); campo('Local', localDe(M)); campo('Tipo', [...(M.tipos || []), M.tipoOutra].filter(Boolean).join(', '));
   campo('Etapa', (M.etapas || []).join(', ')); campo('Convocada por', M.convocada); campo('Redigida por', M.redigida);
@@ -529,9 +588,9 @@ function vProxima(D){
 
   const data = h('input', { class: 'in', type: 'date', value: C.meta.data || '', disabled: !D.pode });
   data.onchange = () => { C.meta.data = data.value; mudou(); };
-  const abrir = h('button', { class: 'btn pri', onclick: async () => { abrir.disabled = true; if (await salvarJa()) location.href = 'ata.html?id=' + D.prox.id; else abrir.disabled = false; } }, 'Abrir ata da reunião');
+  const abrir = h('button', { class: 'btn pri', onclick: async () => { abrir.disabled = true; if (await salvarJa()) location.hash = base() + '/ata/' + D.prox.id; else abrir.disabled = false; } }, 'Abrir ata da reunião');
   app.append(h('div', { class: 'head' }, h('div', {}, h('h2', {}, 'Próxima reunião'), h('p', { class: 'sub' }, 'O que precisa ser definido. Edite, tire ou acrescente itens. Tudo vai pronto para a ata.')),
-    h('div', { class: 'acts' }, estado, h('label', { class: 'dt' }, 'Data', data), D.pode ? abrir : null)));
+    h('div', { class: 'acts' }, estado, h('label', { class: 'dt' }, 'Data', data), D.prox ? botaoExcluir(D, D.prox) : null, D.pode ? abrir : null)));
 
   const lista = h('ol', { class: 'pauta' });
   const desenhar = (foco) => {
@@ -567,7 +626,7 @@ function importar(D){
       if (!d.emissao) d.emissao = AT2B.ataVazia({ org: D.p.org.nome }).emissao;
       const { data, error } = await sb.from('ata_atas').insert({ projeto_id: D.p.id, numero, titulo: d.meta.titulo || null, data: d.meta.data || null, conteudo: d }).select('id').single();
       if (error) throw error;
-      cacheProj = null; say('Ata ' + numero + ' importada'); location.href = 'ata.html?id=' + data.id;
+      cacheProj = null; say('Ata ' + numero + ' importada'); location.hash = '#/p/' + D.p.id + '/ata/' + data.id;
     } catch (e) { alert('Não foi possível importar: ' + e.message); }
   };
   f.click();

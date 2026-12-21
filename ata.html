@@ -187,7 +187,6 @@ textarea.in{resize:none;overflow:hidden;min-height:38px;line-height:1.4;field-si
 <style id="pagestyle"></style>
 <style id="timbrestyle"></style>
 <style>
-.back{text-decoration:none;font-size:18px;padding:6px 10px}
 #selStatus{padding:6px 8px}
 .definir{padding:4px 14px 12px 52px}.definir b{font-size:13px;color:var(--muted)}
 .tema-row{display:flex;align-items:center;gap:8px;padding:0 14px 8px 52px;font-size:13px;color:var(--muted)}.tema-row .in{max-width:420px}
@@ -200,7 +199,6 @@ body.ro .menu-list [data-act=import],body.ro .menu-list [data-act=blank],body.ro
 <div id="app">
   <header class="top">
     <div class="top-in">
-      <a class="btn ghost back" id="btnBack" href="index.html" title="Voltar à lista de atas">←</a>
       <div class="brand">
         <small id="hContr"></small>
         <b id="hTitle">Ata de Reunião</b>
@@ -674,7 +672,25 @@ window.addEventListener('beforeprint',()=>{buildPrint();oldTitle=document.title;
 window.addEventListener('afterprint',()=>{document.title=oldTitle});
 
 /* ---------- top actions ---------- */
-document.getElementById('btnPrint').onclick=()=>{buildPrint();window.print()};
+// o navegador dá ao PDF o título da página de fora, então ele muda junto durante a impressão
+window.AT2B_IMPRIMIR=()=>{
+  const fora=window.parent.document,t=fora.title;
+  buildPrint();fora.title=(S.meta.numero||'Ata')+' - Ata de Reunião'+(S.meta.data?' '+br(S.meta.data).replace(/\//g,'-'):'');
+  window.addEventListener('afterprint',()=>{fora.title=t},{once:true});
+  window.focus();window.print();
+};
+document.getElementById('btnPrint').onclick=window.AT2B_IMPRIMIR;
+window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='p'){e.preventDefault();window.AT2B_IMPRIMIR()}});
+// o painel chama antes de sair da ata: grava o que falta e diz se deu certo
+window.AT2B_SAIR=async()=>{
+  if(document.activeElement)document.activeElement.blur();
+  for(let i=0;i<60&&dirty;i++){
+    if(saving){await new Promise(r=>setTimeout(r,100));continue}
+    clearTimeout(saveT);await flush();
+    if(dirty&&!saving){clearTimeout(saveT);return false}
+  }
+  return !dirty;
+};
 document.getElementById('btnLive').onclick=()=>{
   const M=S.meta;
   if(!M.inicio){M.inicio=nowHM();M.data=M.data||today();toast('Reunião iniciada às '+M.inicio)}

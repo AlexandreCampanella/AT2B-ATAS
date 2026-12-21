@@ -2,10 +2,12 @@
 (async function(){
 'use strict';
 const boot = document.getElementById('boot');
-const falha = (t) => { boot.innerHTML = ''; boot.append(t, document.createElement('br')); const a = document.createElement('a'); a.href = 'index.html'; a.textContent = 'Voltar à lista'; boot.append(a); };
+const falha = (t) => { boot.innerHTML = ''; boot.append(t, document.createElement('br')); const a = document.createElement('a'); a.href = 'index.html'; a.target = '_top'; a.textContent = 'Voltar à lista'; boot.append(a); };
 const sb = AT2B.sb;
 
 const session = await AT2B.sessao();
+const noPainel = window.parent !== window;
+if (!session && noPainel) { window.parent.location.reload(); return; }
 if (!session) { location.replace('index.html?volta=' + encodeURIComponent('ata.html' + location.search)); return; }
 
 const id = new URLSearchParams(location.search).get('id');
@@ -18,8 +20,8 @@ if (error || !ata) { falha(error ? 'Erro ao carregar: ' + error.message : 'Ata n
 const projeto = ata.projeto, org = projeto.org;
 const { data: papel } = await sb.rpc('ata_papel_projeto', { p_projeto: projeto.id });
 
-document.getElementById('btnBack').href = new URLSearchParams(location.search).has('previa') ? 'index.html#/c/' + projeto.id + '/reunioes/' + id
-  : 'index.html#/p/' + projeto.id + '/reunioes/' + id;
+// endereço antigo aberto direto: leva para dentro do painel, onde ficam o menu e o Voltar
+if (!noPainel) { location.replace('index.html#/' + (new URLSearchParams(location.search).has('previa') ? 'c' : 'p') + '/' + projeto.id + '/ata/' + id); return; }
 
 // temas já usados no projeto (sugestões do campo "Tema" de cada item de pauta)
 const { data: outras } = await sb.from('ata_atas').select('itens:conteudo->itens').eq('projeto_id', projeto.id).neq('id', id);
@@ -55,7 +57,7 @@ async function salvar(S){
 async function novaAPartir(S){
   try {
     const nid = await AT2B.criarAta(projeto, org, S);
-    location.href = 'ata.html?id=' + nid;
+    window.parent.location.hash = '#/p/' + projeto.id + '/ata/' + nid;
   } catch (e) { alert('Não foi possível criar a nova ata: ' + e.message); }
 }
 
