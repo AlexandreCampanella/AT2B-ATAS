@@ -17,6 +17,7 @@ editor da ata com as 10 seções e impressão em PDF no timbrado da empresa.
 | `js/config.js` | URL do projeto Supabase e chave publicável |
 | `supabase/migrations/001_at2batas.sql` | Tabelas `ata_*`, regras de acesso (RLS), bucket `ata-timbrados` |
 | `supabase/migrations/002_admin_convites_acompanhamento.sql` | Administradores do sistema, cadastro só por convite, acompanhamento das ações |
+| `supabase/migrations/003_projetos_leitura_ao_criar.sql` | Corrige a regra de leitura que impedia criar projetos |
 | `assets/timbrado-pentagono.jpg` | Timbrado da Pentágono, para enviar na tela da empresa |
 
 ## Modelo de acesso
